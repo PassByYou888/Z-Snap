@@ -1,0 +1,47 @@
+# Z-Snap 平台兼容性（PLATFORM_COMPATIBILITY）
+
+## 1. 结论
+
+- 平台：Windows 11；架构：x64；状态：已验证；说明：开发与全部端到端验证环境；主屏 1920 × 1080，100% 缩放
+- 平台：Windows 10；架构：x64；状态：目标支持；说明：仅使用 Windows 10 起可用的稳定 API（GDI+、RegisterHotKey、PrintWindow 仅测试脚本使用）
+- 平台：Windows 7 / 8；架构：x64；状态：不承诺；说明：未测试；部分 API 与 DPI 行为可能不同
+- 平台：Windows ARM64；架构：arm64；状态：未测试；说明：需 FPC 交叉编译与 LCL arm64 支持，理论可行
+- 平台：macOS / Linux / LoongArch；架构：—；状态：不支持；说明：1.0.0 仅提供 Windows 实现；渲染层 Z 系跨平台，但抓屏、热键、悬浮层与剪贴板均为 Win32 实现
+- 平台：Delphi；架构：—；状态：未测试；说明：源码为 Object Pascal，使用了 Lazarus/FPC 条件编译；仅承诺 FPC 3.2.2 构建
+
+
+## 2. 已验证环境
+
+- 编译器：Lazarus 4.8，FPC 3.2.2，`lazbuild` 构建 GUI 与控制台两个工程。
+- 系统：Windows 11 x64。
+- 显示：单显示器 1920 × 1080 @ 100% 缩放（端到端脚本以该分辨率为坐标基准）。
+
+## 3. 功能在不同 Windows 版本上的预期
+
+- 能力：全屏抓帧（含虚拟桌面）；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：GDI BitBlt / GetDC(0) 兼容层
+- 能力：全局热键（RegisterHotKey）；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：Win32 基础 API
+- 能力：全屏冻结悬浮层（分层置顶窗）；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：LCL 窗体 + DrawEngine 自绘
+- 能力：原生内联文字编辑（IME）；Windows 11 x64：已验证（英文键入；中文由 TEdit 原生支持）；Windows 10 x64：预期可用；依据：系统 TEdit
+- 能力：剪贴板图像；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：Windows 剪贴板位图格式
+- 能力：托盘图标与菜单；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：LCL TrayIcon
+- 能力：MCP HTTP / stdio；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：套接字 + 纯 Pascal JSON-RPC
+- 能力：置顶贴图窗；Windows 11 x64：已实现（未单独实拍）；Windows 10 x64：预期可用；依据：LCL 无边框置顶窗体
+
+
+## 4. 已知限制与未验证项
+
+- **多显示器**：`zsnap_list_displays` 支持枚举全部显示器，`mode=monitor` 可抓取指定显示器；但全屏冻结悬浮层与交互式选区仅在单主屏 1920 × 1080 上做了端到端验证，混合 DPI 多屏尚未验证。
+- **DPI 缩放**：未在 125% / 150% 缩放下逐项验证，可能导致悬浮层坐标与放大镜偏移；计划在 1.1 补齐每显示器 DPI 感知。
+- **中文输入法**：文字标注使用原生 `TEdit`，输入法组合态由系统承担；自动化端到端使用了 `PostMessage` 注入英文文本 `Z-Snap 1.0`，真实中文候选选词未纳入自动脚本，建议人工试用确认。
+- **置顶贴图窗**：`ZSnapPinForm` 已编译并在 `Ctrl + Shift + Enter` 路径接入，但未产出实机截图。
+- **设置页每项交互**：历史页选中 / 主题双套截图、设置页渲染、MCP 页与关于页已实拍验证；设置项逐项点击（切换格式、改保存目录、切主题）未全部纳入自动脚本。
+- **系统主题**：`ThemeOpt=system` 按 Windows 应用主题判断深 / 浅；Windows 10 的「浅色应用模式」判定路径未单独验证。
+- **安装包**：`installer/zsnap.iss` 已编写并做语法核对，但构建环境未安装 Inno Setup（`iscc`），未实际编译出 Setup exe；Release 提供已验证可用的便携 zip。
+- **单实例**：1.0.0 未强制单实例互斥；重复启动会产生多个托盘图标与热键冲突回退，属于已知限制，计划在 1.1 加入互斥。
+- **Windows Defender / SmartScreen**：便携包未做代码签名，首次运行可能出现 SmartScreen 提示；需用户选择「仍要运行」。
+
+## 5. 性能基线（定性）
+
+- 启动即驻留托盘，无浏览器内核与脚本运行时；主窗打开为单进程内页面切换。
+- 悬浮层直接消费已冻结的位图与形状列表，拖拽期间不重复抓屏。
+- 历史缩略图按可见区域懒加载，历史默认上限 120 条（可设 20–500）。
