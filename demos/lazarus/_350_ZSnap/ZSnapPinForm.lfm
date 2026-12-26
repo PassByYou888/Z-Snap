@@ -1,0 +1,32 @@
+object ZSnapPinForm: TZSnapPinForm
+  Left = 0
+  Top = 0
+  Width = 480
+  Height = 320
+  BorderStyle = bsNone
+  Caption = 'Z-Snap Pin'
+  ClientHeight = 320
+  ClientWidth = 480
+  Color = clBlack
+  DoubleBuffered = True
+  FormStyle = fsStayOnTop
+  KeyPreview = True
+  OnClose = FormClose
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  OnUTF8KeyPress = FormUTF8KeyPress
+  Position = poDesigned
+  ShowInTaskBar = stNever
+  object Surface: TImage
+    Left = 0
+    Top = 0
+    Width = 480
+    Height = 320
+    Align = alClient
+    OnDblClick = SurfaceDblClick
+    OnMouseDown = SurfaceMouseDown
+    OnMouseMove = SurfaceMouseMove
+    OnMouseUp = SurfaceMouseUp
+  end
+end

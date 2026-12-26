@@ -1,0 +1,61 @@
+object ZSnapMainForm: TZSnapMainForm
+  Left = 0
+  Top = 0
+  Width = 1180
+  Height = 760
+  BorderStyle = bsNone
+  Caption = 'Z-Snap 截图'
+  ClientHeight = 760
+  ClientWidth = 1180
+  Color = clBlack
+  DoubleBuffered = True
+  OnCloseQuery = FormCloseQuery
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnShow = FormShow
+  Position = poScreenCenter
+  object Surface: TImage
+    Left = 0
+    Top = 0
+    Width = 1180
+    Height = 760
+    Align = alClient
+    OnDblClick = SurfaceDblClick
+    OnMouseDown = SurfaceMouseDown
+    OnMouseMove = SurfaceMouseMove
+    OnMouseUp = SurfaceMouseUp
+    OnMouseWheel = SurfaceMouseWheel
+  end
+  object TrayIcon: TTrayIcon
+    PopupMenu = TrayMenu
+    OnClick = TrayIconClick
+    Left = 8
+    Top = 8
+  end
+  object TrayMenu: TPopupMenu
+    Left = 48
+    Top = 8
+    object MiCapture: TMenuItem
+      Caption = '立即截图'
+      OnClick = MiCaptureClick
+    end
+    object MiOpen: TMenuItem
+      Caption = '打开主窗口'
+      OnClick = MiOpenClick
+    end
+    object MiSep: TMenuItem
+      Caption = '-'
+    end
+    object MiExit: TMenuItem
+      Caption = '退出 Z-Snap'
+      OnClick = MiExitClick
+    end
+  end
+  object ToastTimer: TTimer
+    Enabled = False
+    Interval = 300
+    OnTimer = ToastTimerTimer
+    Left = 88
+    Top = 8
+  end
+end

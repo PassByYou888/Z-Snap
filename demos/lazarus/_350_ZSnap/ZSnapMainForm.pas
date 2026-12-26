@@ -1,0 +1,1894 @@
+unit ZSnapMainForm;
+
+{
+  Z-Snap hub window: borderless custom-chrome window fully painted by
+  Z.DrawEngine (via TDrawEngineLCLImage on the Surface TImage declared in
+  ZSnapMainForm.lfm). Pages: capture history, settings, MCP service, about.
+  Also owns the tray icon, global hotkey, capture overlay launcher and the
+  MCP HTTP server lifecycle.
+}
+
+{$IFDEF FPC}{$MODE DELPHI}{$H+}{$ENDIF}
+
+interface
+
+uses
+  SysUtils, Classes, Math, Types, Controls, Forms, Graphics, ExtCtrls, Menus,
+  Dialogs, Registry, Clipbrd, Windows,
+  Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
+  Z.Snap.Types, Z.Snap.Core, Z.Snap.GDIText, Z.Snap.UI, Z.Snap.MCP,
+  ZSnapOverlayForm, ZSnapPinForm;
+
+const
+  WM_ZNAP_MCP_CAPTURE = WM_USER + 77;
+  ZSNAP_MOD_NOREPEAT = $4000;
+  C_UI_W = 1180;
+  C_UI_H = 760;
+  C_TOPBAR_H = 56;
+  C_SIDE_W = 208;
+  C_CONTENT_X = 232;
+  C_CONTENT_W = 924;
+  C_GRID_Y = 136;
+  C_GRID_H = 532;
+  C_CARD_W = 297.0;
+  C_CARD_H = 204.0;
+  C_CARD_STEP = 220;
+
+  CMD_NAV_BASE = 100;          // + page index (0..3)
+  CMD_CAPTURE = 110;
+  CMD_EMPTY_CAPTURE = 113;
+  CMD_CLEAR_HISTORY = 112;
+  CMD_ITEM_COPY = 120;
+  CMD_ITEM_SAVE = 121;
+  CMD_ITEM_PIN = 122;
+  CMD_ITEM_DELETE = 123;
+  CMD_ITEM_FOLDER = 124;
+  CMD_THEME_TOGGLE = 130;
+  CMD_MIN = 131;
+  CMD_CLOSE = 132;
+  CMD_HOTKEY_BASE = 140;       // + index (0..3)
+  CMD_HOTKEY_CYCLE = 146;
+  CMD_FORMAT_BASE = 150;       // + format index
+  CMD_THEME_BASE = 160;        // + theme option index
+  CMD_AUTOSAVE = 170;
+  CMD_AUTOCOPY = 171;
+  CMD_HIST_MINUS = 172;
+  CMD_HIST_PLUS = 173;
+  CMD_SAVEDIR_CHANGE = 180;
+  CMD_OPEN_SAVEDIR = 181;
+  CMD_DATADIR = 182;
+  CMD_MCP_COPY_HTTP = 190;
+  CMD_MCP_COPY_STDIO = 191;
+  CMD_MCP_TOGGLE = 192;
+  CMD_ITEM_BASE = 1000;
+
+type
+  TZSnapMainForm = class(TForm)
+    Surface: TImage;
+    TrayIcon: TTrayIcon;
+    TrayMenu: TPopupMenu;
+    MiCapture: TMenuItem;
+    MiOpen: TMenuItem;
+    MiSep: TMenuItem;
+    MiExit: TMenuItem;
+    ToastTimer: TTimer;
+    procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure FormShow(Sender: TObject);
+    procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+    procedure SurfaceMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure SurfaceMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+    procedure SurfaceMouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure SurfaceDblClick(Sender: TObject);
+    procedure SurfaceMouseWheel(Sender: TObject; Shift: TShiftState;
+      WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
+    procedure ToastTimerTimer(Sender: TObject);
+    procedure TrayIconClick(Sender: TObject);
+    procedure MiCaptureClick(Sender: TObject);
+    procedure MiOpenClick(Sender: TObject);
+    procedure MiExitClick(Sender: TObject);
+  private
+    FPresenter: TDrawEngineLCLImage;
+    FText: TGDITextRenderer;
+    FPal: TZSPalette;
+    FThemeDark: Boolean;
+    FSettings: TSnapSettings;
+    FPage: Integer;
+    FSelected: Integer;
+    FItems: TSnapHistoryArray;
+    FThumbs: array of TMRaster;
+    FScrollY, FMaxScroll: Integer;
+    FHoverCmd, FPressCmd: Integer;
+    FHot: array of record
+      Cmd: Integer;
+      R: TRectF;
+    end;
+    FHotCount: Integer;
+    FHotCap: Integer;
+    FInCapture: Boolean;
+    FReallyExit: Boolean;
+    FHotkeyOK: Boolean;
+    FHotkeyLabel: string;
+    FToastText: string;
+    FToastUntil: QWord;
+    FMCPCore: TZSnapMCPCore;
+    FMCPServer: TZSnapMCPHttpServer;
+    FMCPRunning: Boolean;
+    FMCPError: string;
+    procedure AddHot(Cmd: Integer; X, Y, W, H: Double);
+    procedure AddHotR(Cmd: Integer; const R: TRectF);
+    function HitTest(X, Y: Integer): Integer;
+    function Hover(Cmd: Integer): Boolean;
+    procedure Btn(D: TDrawEngine; Cmd: Integer; X, Y, W, H: Double;
+      const Cap: string; Style: Integer = 1; Icon: TZSIcon = icNone);
+    procedure Toggle(D: TDrawEngine; Cmd: Integer; X, Y: Double; On: Boolean);
+    procedure PaintAll;
+    procedure PaintTopBar(D: TDrawEngine);
+    procedure PaintSidebar(D: TDrawEngine);
+    procedure PaintHistory(D: TDrawEngine);
+    procedure PaintSettings(D: TDrawEngine);
+    procedure PaintMCP(D: TDrawEngine);
+    procedure PaintAbout(D: TDrawEngine);
+    procedure PaintToast(D: TDrawEngine);
+    procedure DrawHeading(D: TDrawEngine; const Title, Sub: string);
+    procedure RefreshHistory(ResetSel: Boolean);
+    procedure EnsureThumbs;
+    procedure ClampScroll;
+    procedure FreeThumbs;
+    procedure SelectItem(Idx: Integer);
+    procedure NavTo(P: Integer);
+    procedure ShowToast(const S: string);
+    procedure ExecuteCmd(Cmd: Integer);
+    procedure DoCaptureAction;
+    procedure DoHistoryCopy(Idx: Integer);
+    procedure DoHistorySave(Idx: Integer);
+    procedure DoHistoryPin(Idx: Integer);
+    procedure DoHistoryDelete(Idx: Integer);
+    procedure DoClearHistory;
+    procedure ChooseSaveDir;
+    procedure ApplyTheme;
+    function ResolveDark: Boolean;
+    procedure RegisterSnapHotkey;
+    procedure CycleHotkey;
+    procedure StartMCP;
+    procedure StopMCP;
+    procedure CopyMcpHttpConfig;
+    procedure CopyMcpStdioConfig;
+    function SaveRasterToDir(R: TMRaster): string;
+    function RunOverlay(out Kind: TSnapResultKind): TMRaster;
+  public
+    procedure Repaint;
+    procedure HandleMCPCaptureRequest;
+  protected
+    procedure WndProc(var Msg: TMessage); override;
+  end;
+
+var
+  GSnapMainHwnd: HWND = 0;
+  GMCPCapEvent: THandle = 0;
+  GMCPCapResult: TMRaster = nil;
+
+implementation
+
+{$R *.lfm}
+
+function AbbrevPath(const P: string): string;
+var
+  Home, Roam: string;
+begin
+  Result := P;
+  Home := ExcludeTrailingPathDelimiter(SysUtils.GetEnvironmentVariable('USERPROFILE'));
+  Roam := ExcludeTrailingPathDelimiter(SysUtils.GetEnvironmentVariable('APPDATA'));
+  if (Roam <> '') and (Pos(LowerCase(Roam), LowerCase(Result)) = 1) then
+    Result := '%APPDATA%' + Copy(Result, Length(Roam) + 1, MaxInt)
+  else if (Home <> '') and (Pos(LowerCase(Home), LowerCase(Result)) = 1) then
+    Result := '%USERPROFILE%' + Copy(Result, Length(Home) + 1, MaxInt);
+end;
+
+const
+  Hover_None = 0;
+
+function IfThenStr(B: Boolean; const AT, AF: string): string;
+begin
+  if B then Result := AT else Result := AF;
+end;
+
+function DwmSetWindowAttribute(hwnd: HWND; dwAttribute: DWORD;
+  pvAttribute: Pointer; cbAttribute: DWORD): HRESULT; stdcall;
+  external 'dwmapi.dll' name 'DwmSetWindowAttribute';
+
+function ResolveThemePrefersDark: Boolean;
+var
+  Reg: TRegistry;
+  V: Integer;
+begin
+  Result := False;
+  Reg := TRegistry.Create;
+  try
+    Reg.RootKey := HKEY_CURRENT_USER;
+    if Reg.OpenKeyReadOnly('Software\Microsoft\Windows\CurrentVersion\Themes\Personalize') then
+      begin
+        V := Reg.ReadInteger('AppsUseLightTheme');
+        Result := (V = 0);
+        Reg.CloseKey;
+      end;
+  except
+    Result := False;
+  end;
+  Reg.Free;
+end;
+
+function FormatItemTime(const S: string): string;
+begin
+  if Length(S) >= 16 then
+      Result := Copy(S, 6, 5) + ' ' + Copy(S, 12, 5)
+  else
+      Result := S;
+end;
+
+function ItemIsMCP(const It: TSnapHistoryItem): Boolean;
+begin
+  Result := (Pos('mcp', LowerCase(It.Source)) = 1);
+end;
+
+function FormatForExt(const Fn: string): TSnapSaveFormat;
+var
+  E: string;
+begin
+  E := LowerCase(ExtractFileExt(Fn));
+  if (E = '.jpg') or (E = '.jpeg') then Result := sfJPEG
+  else if E = '.webp' then Result := sfWebP
+  else Result := sfPNG;
+end;
+
+function MCPRegionBridge: TMRaster;
+begin
+  Result := nil;
+  if GSnapMainHwnd = 0 then Exit;
+  GMCPCapResult := nil;
+  if GMCPCapEvent = 0 then
+      GMCPCapEvent := CreateEvent(nil, True, False, nil);
+  if GMCPCapEvent = 0 then Exit;
+  ResetEvent(GMCPCapEvent);
+  PostMessage(GSnapMainHwnd, WM_ZNAP_MCP_CAPTURE, 0, 0);
+  if WaitForSingleObject(GMCPCapEvent, 180000) = WAIT_OBJECT_0 then
+    begin
+      Result := GMCPCapResult;
+      GMCPCapResult := nil;
+    end;
+end;
+
+// ---------------------------------------------------------------- lifecycle
+
+procedure TZSnapMainForm.FormCreate(Sender: TObject);
+begin
+  Randomize;
+  DoubleBuffered := True;
+  FSettings := SnapSettingsLoad;
+  FPage := 0;
+  FSelected := -1;
+  FScrollY := 0;
+  FMaxScroll := 0;
+  FHoverCmd := 0;
+  FPressCmd := 0;
+  FInCapture := False;
+  FReallyExit := False;
+  FHotkeyOK := False;
+  FHotkeyLabel := '';
+  FToastText := '';
+  FToastUntil := 0;
+  FMCPRunning := False;
+  FMCPError := '';
+  FMCPCore := nil;
+  FMCPServer := nil;
+
+  FText := TGDITextRenderer.Create('Microsoft YaHei UI');
+  FPresenter := TDrawEngineLCLImage.Create(Surface);
+  ApplyTheme;
+  RefreshHistory(True);
+
+  // tray icon (use the shipped zsnap.ico when it sits next to the executable)
+  try
+    if FileExists(ExtractFilePath(ParamStr(0)) + 'zsnap.ico') then
+        Application.Icon.LoadFromFile(ExtractFilePath(ParamStr(0)) + 'zsnap.ico');
+    if Application.Icon <> nil then
+      TrayIcon.Icon.Assign(Application.Icon);
+    TrayIcon.Hint := 'Z-Snap 截图';
+    TrayIcon.Visible := True;
+  except
+    on E: Exception do ;
+  end;
+
+  RegisterSnapHotkey;
+  StartMCP;
+  GSnapMainHwnd := Handle;
+end;
+
+procedure TZSnapMainForm.FormDestroy(Sender: TObject);
+begin
+  UnregisterHotKey(Handle, 1);
+  GSnapMainHwnd := 0;
+  StopMCP;
+  if FMCPCore <> nil then FreeAndNil(FMCPCore);
+  FreeThumbs;
+  if FPresenter <> nil then FreeAndNil(FPresenter);
+  if FText <> nil then FreeAndNil(FText);
+end;
+
+procedure TZSnapMainForm.FormShow(Sender: TObject);
+var
+  Pref: Integer;
+begin
+  Pref := 2; // DWMWCP_ROUND
+  try
+    DwmSetWindowAttribute(Handle, 33, @Pref, SizeOf(Pref));
+  except
+  end;
+  Repaint;
+end;
+
+procedure TZSnapMainForm.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
+begin
+  if not FReallyExit then
+    begin
+      CanClose := False;
+      Hide;
+    end;
+end;
+
+procedure TZSnapMainForm.WndProc(var Msg: TMessage);
+begin
+  if Msg.Msg = WM_HOTKEY then
+    begin
+      if (Msg.WParam = 1) and (not FInCapture) then
+        begin
+          DoCaptureAction;
+          Exit;
+        end;
+    end
+  else if Msg.Msg = WM_ZNAP_MCP_CAPTURE then
+    begin
+      HandleMCPCaptureRequest;
+      Exit;
+    end;
+  inherited WndProc(Msg);
+end;
+
+// ---------------------------------------------------------------- helpers
+
+procedure TZSnapMainForm.ApplyTheme;
+begin
+  FThemeDark := ResolveDark;
+  FPal := ZSPalette(FThemeDark);
+end;
+
+function TZSnapMainForm.ResolveDark: Boolean;
+begin
+  case FSettings.ThemeOpt of
+    tmLight: Result := False;
+    tmDark: Result := True;
+  else
+    Result := ResolveThemePrefersDark;
+  end;
+end;
+
+procedure TZSnapMainForm.AddHotR(Cmd: Integer; const R: TRectF);
+begin
+  if FHotCount >= FHotCap then
+    begin
+      Inc(FHotCap, 32);
+      SetLength(FHot, FHotCap);
+    end;
+  FHot[FHotCount].Cmd := Cmd;
+  FHot[FHotCount].R := R;
+  Inc(FHotCount);
+end;
+
+procedure TZSnapMainForm.AddHot(Cmd: Integer; X, Y, W, H: Double);
+begin
+  AddHotR(Cmd, ZR(X, Y, W, H));
+end;
+
+function TZSnapMainForm.HitTest(X, Y: Integer): Integer;
+var
+  I: Integer;
+  Dx, Dy: Double;
+begin
+  Result := 0;
+  Dx := X;
+  Dy := Y;
+  for I := FHotCount - 1 downto 0 do
+    if ZHit(FHot[I].R, Dx, Dy) then
+      begin
+        Result := FHot[I].Cmd;
+        Exit;
+      end;
+end;
+
+function TZSnapMainForm.Hover(Cmd: Integer): Boolean;
+begin
+  Result := (FHoverCmd = Cmd) and (Cmd <> 0);
+end;
+
+procedure TZSnapMainForm.Btn(D: TDrawEngine; Cmd: Integer; X, Y, W, H: Double;
+  const Cap: string; Style: Integer; Icon: TZSIcon);
+var
+  Fill, Ink, StrokeC: TDEColor;
+  DrawStroke: Boolean;
+  TW, IX: Double;
+  Hov: Boolean;
+begin
+  Hov := Hover(Cmd);
+  DrawStroke := False;
+  StrokeC := FPal.Border;
+  case Style of
+    0: begin
+         if Hov then Fill := FPal.AccentHover else Fill := FPal.Accent;
+         Ink := FPal.AccentInk;
+       end;
+    2: begin
+         if Hov then Fill := FPal.DangerSoft else Fill := FPal.Surface;
+         Ink := FPal.Danger;
+         DrawStroke := True;
+       end;
+    3: begin
+         if Hov then Fill := FPal.AccentSoft2 else Fill := FPal.AccentSoft;
+         Ink := FPal.Accent;
+       end;
+  else
+    begin
+      if Hov then Fill := FPal.SurfaceHover else Fill := FPal.Surface;
+      Ink := FPal.Text;
+      DrawStroke := True;
+    end;
+  end;
+  ZFillRR(D, X, Y, W, H, 9, Fill);
+  if DrawStroke then
+      ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 9, StrokeC, 1);
+  if Icon <> icNone then
+    begin
+      TW := ZTextW(FText, Cap, 12.5);
+      IX := X + (W - (TW + 18 + 6)) / 2;
+      ZDrawIcon(D, Icon, IX + 9, Y + H / 2, 18, Ink, 1.8);
+      if Cap <> '' then
+          ZTextC(D, FText, Cap, 12.5, IX + 24, Y, TW + 6, H, Ink);
+    end
+  else
+      ZTextC(D, FText, Cap, 12.5, X, Y, W, H, Ink);
+  AddHot(Cmd, X, Y, W, H);
+end;
+
+procedure TZSnapMainForm.Toggle(D: TDrawEngine; Cmd: Integer; X, Y: Double; On: Boolean);
+var
+  Cx: Double;
+begin
+  if On then
+    begin
+      ZFillRR(D, X, Y, 42, 24, 12, FPal.Accent);
+      Cx := X + 30;
+    end
+  else
+    begin
+      ZFillRR(D, X, Y, 42, 24, 12, FPal.Border);
+      Cx := X + 12;
+    end;
+  if Hover(Cmd) then
+      ZStrokeRR(D, X - 1.5, Y - 1.5, 45, 27, 13.5, FPal.Accent, 1.2);
+  ZCircleFill(D, Cx, Y + 12, 8.5, DEColor(1, 1, 1, 1));
+  AddHot(Cmd, X - 2, Y - 2, 46, 28);
+end;
+
+procedure TZSnapMainForm.ShowToast(const S: string);
+begin
+  FToastText := S;
+  FToastUntil := GetTickCount64 + 2600;
+  if not ToastTimer.Enabled then ToastTimer.Enabled := True;
+end;
+
+procedure TZSnapMainForm.ToastTimerTimer(Sender: TObject);
+begin
+  if FToastText = '' then
+    begin
+      ToastTimer.Enabled := False;
+      Exit;
+    end;
+  if GetTickCount64 >= FToastUntil then
+    begin
+      FToastText := '';
+      ToastTimer.Enabled := False;
+    end;
+  Repaint;
+end;
+
+procedure TZSnapMainForm.NavTo(P: Integer);
+begin
+  if P < 0 then P := 0;
+  if P > 3 then P := 3;
+  if FPage <> P then
+    begin
+      FPage := P;
+      FHoverCmd := 0;
+      Repaint;
+    end;
+end;
+
+// ---------------------------------------------------------------- history data
+
+procedure TZSnapMainForm.FreeThumbs;
+var
+  I: Integer;
+begin
+  for I := 0 to High(FThumbs) do
+    if FThumbs[I] <> nil then FreeAndNil(FThumbs[I]);
+  SetLength(FThumbs, 0);
+end;
+
+procedure TZSnapMainForm.RefreshHistory(ResetSel: Boolean);
+var
+  I: Integer;
+begin
+  FreeThumbs;
+  FItems := SnapHistoryList;
+  SetLength(FThumbs, Length(FItems));
+  for I := 0 to High(FThumbs) do FThumbs[I] := nil;
+  if ResetSel then FSelected := -1;
+  if FSelected > High(FItems) then FSelected := High(FItems);
+  if FSelected < -1 then FSelected := -1;
+  ClampScroll;
+  EnsureThumbs;
+end;
+
+procedure TZSnapMainForm.ClampScroll;
+var
+  Rows, ContentH: Integer;
+begin
+  Rows := (Length(FItems) + 2) div 3;
+  ContentH := Rows * C_CARD_STEP;
+  FMaxScroll := Max(0, ContentH - C_GRID_H + 8);
+  if FScrollY < 0 then FScrollY := 0;
+  if FScrollY > FMaxScroll then FScrollY := FMaxScroll;
+end;
+
+procedure TZSnapMainForm.EnsureThumbs;
+var
+  FirstRow, LastRow, I: Integer;
+  R, T: TMRaster;
+begin
+  if Length(FItems) = 0 then Exit;
+  FirstRow := FScrollY div C_CARD_STEP;
+  LastRow := (FScrollY + C_GRID_H) div C_CARD_STEP;
+  for I := FirstRow * 3 to Min(High(FItems), LastRow * 3 + 2) do
+    begin
+      if (I < 0) or (I > High(FItems)) then Continue;
+      if (I > High(FThumbs)) then Continue;
+      if FThumbs[I] <> nil then Continue;
+      R := SnapHistoryLoad(FItems[I]);
+      if R <> nil then
+        begin
+          T := SnapThumb(R, 278, 130);
+          R.Free;
+          FThumbs[I] := T;
+        end;
+    end;
+end;
+
+procedure TZSnapMainForm.SelectItem(Idx: Integer);
+begin
+  if (Idx < 0) or (Idx > High(FItems)) then Exit;
+  if FSelected = Idx then
+      FSelected := -1
+  else
+      FSelected := Idx;
+  Repaint;
+end;
+
+// ---------------------------------------------------------------- painting
+
+procedure TZSnapMainForm.Repaint;
+begin
+  if (FPresenter = nil) or (Surface = nil) then Exit;
+  try
+    PaintAll;
+  except
+    on E: Exception do
+      begin
+        // keep the app alive; surface the error through a toast on next tick
+        FToastText := '界面绘制异常: ' + E.Message;
+        FToastUntil := GetTickCount64 + 5000;
+      end;
+  end;
+end;
+
+procedure TZSnapMainForm.PaintAll;
+var
+  D: TDrawEngine;
+  W, H: Integer;
+begin
+  if Surface.Width <= 0 then Exit;
+  W := Max(1, Surface.ClientWidth);
+  H := Max(1, Surface.ClientHeight);
+  FHotCount := 0;
+  FPal := ZSPalette(FThemeDark);
+  FPresenter.SetSize(W, H);
+  FPresenter.BeginFrame;
+  D := FPresenter.Engine;
+  ZBox(D, 0, 0, W, H, FPal.Bg);
+  PaintTopBar(D);
+  PaintSidebar(D);
+  case FPage of
+    0: PaintHistory(D);
+    1: PaintSettings(D);
+    2: PaintMCP(D);
+    3: PaintAbout(D);
+  end;
+  PaintToast(D);
+  FPresenter.Render;
+end;
+
+procedure TZSnapMainForm.DrawHeading(D: TDrawEngine; const Title, Sub: string);
+begin
+  ZTextL(D, FText, Title, 19, C_CONTENT_X, 66, FPal.Text);
+  ZTextL(D, FText, Sub, 11.5, C_CONTENT_X, 100, FPal.TextMuted);
+end;
+
+procedure TZSnapMainForm.PaintTopBar(D: TDrawEngine);
+var
+  W: Integer;
+  Bx, PillX, PillW: Double;
+  PillFill, PillInk, PillDot: TDEColor;
+  ShowDarkIcon: Boolean;
+begin
+  W := Max(1, Surface.ClientWidth);
+  ZBox(D, 0, 0, W, C_TOPBAR_H, FPal.Surface);
+  ZBox(D, 0, C_TOPBAR_H - 1, W, 1, FPal.Border);
+
+  // brand mark
+  ZFillRR(D, 18, 13, 30, 30, 8, FPal.Accent);
+  ZDrawIcon(D, icCamera, 33, 28, 18, FPal.AccentInk, 1.9);
+  ZTextC(D, FText, 'Z-Snap', 16, 58, 0, 72, C_TOPBAR_H, FPal.Text);
+  ZTextC(D, FText, '截图工作台', 11.5, 122, 0, 72, C_TOPBAR_H, FPal.TextMuted);
+
+  // window buttons (right)
+  Bx := W - 42;
+  if Hover(CMD_CLOSE) then
+    begin
+      ZFillRR(D, Bx, 11, 34, 34, 8, FPal.DangerSoft);
+      ZDrawIcon(D, icClose, Bx + 17, 28, 16, FPal.Danger, 1.8);
+    end
+  else
+      ZDrawIcon(D, icClose, Bx + 17, 28, 16, FPal.TextMuted, 1.8);
+  AddHot(CMD_CLOSE, Bx, 11, 34, 34);
+
+  Bx := W - 80;
+  if Hover(CMD_MIN) then ZFillRR(D, Bx, 11, 34, 34, 8, FPal.SurfaceHover);
+  ZDrawIcon(D, icMinus, Bx + 17, 28, 16, FPal.TextMuted, 1.8);
+  AddHot(CMD_MIN, Bx, 11, 34, 34);
+
+  Bx := W - 118;
+  if Hover(CMD_THEME_TOGGLE) then ZFillRR(D, Bx, 11, 34, 34, 8, FPal.SurfaceHover);
+  ShowDarkIcon := not FThemeDark;
+  if ShowDarkIcon then
+      ZDrawIcon(D, icMoon, Bx + 17, 28, 17, FPal.TextMuted, 1.7)
+  else
+      ZDrawIcon(D, icSun, Bx + 17, 28, 17, FPal.TextMuted, 1.7);
+  AddHot(CMD_THEME_TOGGLE, Bx, 11, 34, 34);
+
+  // MCP status pill
+  PillW := 178;
+  PillX := W - 130 - PillW;
+  if FMCPRunning then
+    begin
+      PillFill := FPal.SuccessSoft;
+      PillInk := FPal.Success;
+      PillDot := FPal.Success;
+    end
+  else
+    begin
+      PillFill := FPal.SurfaceAlt;
+      PillInk := FPal.TextMuted;
+      PillDot := FPal.TextFaint;
+    end;
+  ZFillRR(D, PillX, 14, PillW, 28, 14, PillFill);
+  if Hover(CMD_NAV_BASE + 2) then
+      ZStrokeRR(D, PillX + 0.5, 14.5, PillW - 1, 27, 13.5, FPal.BorderStrong, 1);
+  ZCircleFill(D, PillX + 16, 28, 4, PillDot);
+  if FMCPRunning then
+      ZTextC(D, FText, 'MCP 运行中 · :19893', 11.5, PillX + 28, 14, PillW - 34, 28, PillInk)
+  else
+      ZTextC(D, FText, 'MCP 未启动', 11.5, PillX + 28, 14, PillW - 34, 28, PillInk);
+  AddHot(CMD_NAV_BASE + 2, PillX, 14, PillW, 28);
+end;
+
+procedure TZSnapMainForm.PaintSidebar(D: TDrawEngine);
+const
+  Caps: array[0..3] of string = ('截图历史', '设置', 'MCP 服务', '关于');
+  Ics: array[0..3] of TZSIcon = (icHistory, icSettings, icMCP, icAbout);
+var
+  H, I, Y, Bw, Bx: Integer;
+  X, Wid, Hy: Double;
+  Active, Hov: Boolean;
+  Ink, Fill, TxtCol: TDEColor;
+  BadgeTxt: string;
+  TW: Double;
+  Tips: array[0..4] of string;
+begin
+  H := Max(1, Surface.ClientHeight);
+  ZBox(D, 0, C_TOPBAR_H, C_SIDE_W, H - C_TOPBAR_H, FPal.SurfaceAlt);
+  ZBox(D, C_SIDE_W - 1, C_TOPBAR_H, 1, H - C_TOPBAR_H, FPal.Border);
+
+  X := 12; Wid := 184;
+  for I := 0 to 3 do
+    begin
+      Y := 76 + I * 50;
+      Active := FPage = I;
+      Hov := Hover(CMD_NAV_BASE + I);
+      if Active then
+        begin
+          ZFillRR(D, X, Y, Wid, 44, 10, FPal.AccentSoft);
+          ZFillRR(D, X + 3, Y + 11, 3, 22, 1.5, FPal.Accent);
+          Ink := FPal.Accent;
+          TxtCol := FPal.Accent;
+        end
+      else if Hov then
+        begin
+          ZFillRR(D, X, Y, Wid, 44, 10, FPal.SurfaceHover);
+          Ink := FPal.Text;
+          TxtCol := FPal.Text;
+        end
+      else
+        begin
+          Ink := FPal.TextMuted;
+          TxtCol := FPal.TextMuted;
+        end;
+      ZDrawIcon(D, Ics[I], X + 26, Y + 22, 20, Ink, 1.8);
+      ZTextC(D, FText, Caps[I], 13, X + 46, Y, 120, 44, TxtCol);
+      if (I = 0) and (Length(FItems) > 0) then
+        begin
+          BadgeTxt := IntToStr(Length(FItems));
+          TW := ZTextW(FText, BadgeTxt, 10.5) + 14;
+          Bx := Round(X + Wid - 10 - TW);
+          if Active then Fill := FPal.AccentSoft2 else Fill := FPal.Surface;
+          ZFillRR(D, Bx, Y + 12, TW, 20, 10, Fill);
+          if Active then
+              ZTextC(D, FText, BadgeTxt, 10.5, Bx, Y + 12, TW, 20, FPal.Accent)
+          else
+              ZTextC(D, FText, BadgeTxt, 10.5, Bx, Y + 12, TW, 20, FPal.TextMuted);
+        end;
+      AddHot(CMD_NAV_BASE + I, X, Y, Wid, 44);
+    end;
+
+  // tips card
+  Y := 300;
+  Hy := 132;
+  ZFillRR(D, X, Y, Wid, Hy, 10, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, Wid - 1, Hy - 1, 10, FPal.Border, 1);
+  ZTextL(D, FText, '框选小贴士', 11, X + 12, Y + 12, FPal.TextMuted);
+  Tips[0] := 'Enter      复制并退出';
+  Tips[1] := 'Ctrl+S     保存到文件';
+  Tips[2] := 'Ctrl+Shift+Enter  固定贴图';
+  Tips[3] := 'Ctrl+Z     撤销标注';
+  Tips[4] := 'Esc        取消 / 退出工具';
+  for I := 0 to 4 do
+      ZTextL(D, FText, Tips[I], 11, X + 12, Y + 36 + I * 18, FPal.Text);
+
+  // hotkey card
+  Y := 602;
+  Hy := 78;
+  Hov := Hover(CMD_HOTKEY_CYCLE);
+  if Hov then ZFillRR(D, X, Y, Wid, Hy, 10, FPal.SurfaceHover)
+  else ZFillRR(D, X, Y, Wid, Hy, 10, FPal.Surface);
+  if Hov then ZStrokeRR(D, X + 0.5, Y + 0.5, Wid - 1, Hy - 1, 10, FPal.Accent, 1.2)
+  else ZStrokeRR(D, X + 0.5, Y + 0.5, Wid - 1, Hy - 1, 10, FPal.Border, 1);
+  ZTextL(D, FText, '全局热键 · 点击切换', 10.5, X + 12, Y + 10, FPal.TextMuted);
+  ZTextL(D, FText, FHotkeyLabel, 14.5, X + 12, Y + 28, FPal.Text);
+  if FHotkeyOK then
+      ZTextL(D, FText, '已生效，随时可按', 10.5, X + 12, Y + 52, FPal.Success)
+  else
+      ZTextL(D, FText, '被占用，点击切换预设', 10.5, X + 12, Y + 52, FPal.Danger);
+  AddHot(CMD_HOTKEY_CYCLE, X, Y, Wid, Hy);
+
+  // primary capture button
+  Btn(D, CMD_CAPTURE, 16, H - 24 - 44, 176, 44, '立即截图', 0, icCamera);
+end;
+
+procedure TZSnapMainForm.PaintHistory(D: TDrawEngine);
+var
+  Sub: string;
+  Rows, FirstRow, LastRow, I, Cy, Cx, Row: Integer;
+  CardW: Double;
+  Sel, HovCard: Boolean;
+  T: TMRaster;
+  Dx, Dy: Double;
+  It: TSnapHistoryItem;
+  BW, BX2: Double;
+  BtnW: array[0..4] of Double;
+  Labels: array[0..4] of string;
+  Icons: array[0..4] of TZSIcon;
+  Cmds: array[0..4] of Integer;
+  Styles: array[0..4] of Integer;
+  K: Integer;
+  Fx, Fy, Fw, Fh: Double;
+  TW: Double;
+begin
+  CardW := C_CARD_W;
+  if Length(FItems) = 0 then
+    begin
+      DrawHeading(D, '截图历史', '每张截图自动写入本机历史库，可用 MCP 服务或本页再次使用');
+      // empty state
+      Fx := C_CONTENT_X + C_CONTENT_W / 2;
+      Fy := C_GRID_Y + 150;
+      ZCircleFill(D, Fx, Fy, 56, FPal.Surface);
+      ZCircleStroke(D, Fx, Fy, 56, FPal.Border, 1.5);
+      ZDrawIcon(D, icCamera, Fx, Fy, 46, FPal.TextMuted, 1.6);
+      ZTextC(D, FText, '还没有截图记录', 15, C_CONTENT_X, Fy + 76, C_CONTENT_W, 28, FPal.Text);
+      ZTextC(D, FText, '按 ' + FHotkeyLabel + ' 或点击下方按钮，拖拽框选你的第一张截图', 12,
+        C_CONTENT_X, Fy + 108, C_CONTENT_W, 24, FPal.TextMuted);
+      Btn(D, CMD_EMPTY_CAPTURE, Fx - 76, Fy + 152, 152, 42, '立即截图', 0, icCamera);
+      Exit;
+    end;
+
+  Sub := '共 ' + IntToStr(Length(FItems)) + ' 张 · 上限 ' + IntToStr(FSettings.HistoryLimit) +
+    ' 张 · 自动保存历史到本机，不上传';
+  DrawHeading(D, '截图历史', Sub);
+
+  Btn(D, CMD_CAPTURE, C_CONTENT_X + C_CONTENT_W - 116, 74, 116, 34, '立即截图', 0, icCamera);
+  Btn(D, CMD_CLEAR_HISTORY, C_CONTENT_X + C_CONTENT_W - 116 - 10 - 108, 74, 108, 34,
+    '清空历史', 2, icTrash);
+
+  // cards
+  D.PushClip(RectV2(C_CONTENT_X, C_GRID_Y, C_CONTENT_X + C_CONTENT_W, C_GRID_Y + C_GRID_H));
+  Rows := (Length(FItems) + 2) div 3;
+  FirstRow := Max(0, (FScrollY - C_CARD_STEP) div C_CARD_STEP);
+  LastRow := Min(Rows - 1, (FScrollY + C_GRID_H) div C_CARD_STEP + 1);
+  for Row := FirstRow to LastRow do
+    for K := 0 to 2 do
+      begin
+        I := Row * 3 + K;
+        if I > High(FItems) then Continue;
+        Cx := Round(C_CONTENT_X + K * (CardW + 16));
+        Cy := Round(C_GRID_Y + Row * C_CARD_STEP - FScrollY);
+        Sel := (I = FSelected);
+        HovCard := Hover(CMD_ITEM_BASE + I);
+        if Sel then
+            ZFillRR(D, Cx - 2, Cy - 2, CardW + 4, C_CARD_H + 4, 14, FPal.AccentSoft2);
+        if HovCard then
+            ZFillRR(D, Cx, Cy, CardW, C_CARD_H, 12, FPal.SurfaceHover)
+        else
+            ZFillRR(D, Cx, Cy, CardW, C_CARD_H, 12, FPal.Surface);
+        if Sel then
+            ZStrokeRR(D, Cx + 1, Cy + 1, CardW - 2, C_CARD_H - 2, 11, FPal.Accent, 2)
+        else
+            ZStrokeRR(D, Cx + 0.5, Cy + 0.5, CardW - 1, C_CARD_H - 1, 12, FPal.Border, 1);
+        // thumbnail well
+        ZFillRR(D, Cx + 8, Cy + 8, CardW - 16, 134, 8, FPal.SurfaceAlt);
+        if (I <= High(FThumbs)) and (FThumbs[I] <> nil) then
+          begin
+            T := FThumbs[I];
+            Dx := Cx + 8 + (CardW - 16 - T.Width) / 2;
+            Dy := Cy + 8 + (134 - T.Height) / 2;
+            D.PushClip(RectV2(Cx + 8, Cy + 8, Cx + 8 + CardW - 16, Cy + 8 + 134));
+            D.DrawPicture(T, RectV2(0, 0, T.Width, T.Height),
+              RectV2(Dx, Dy, Dx + T.Width, Dy + T.Height), 1.0);
+            D.PopClip;
+          end
+        else
+            ZDrawIcon(D, icCamera, Cx + CardW / 2, Cy + 8 + 67, 30, FPal.TextFaint, 1.5);
+        // footer
+        It := FItems[I];
+        ZTextC(D, FText, IntToStr(It.Width) + ' × ' + IntToStr(It.Height), 12.5,
+          Cx + 12, Cy + 148, CardW - 24, 22, FPal.Text);
+        ZTextC(D, FText, FormatItemTime(It.Created) + '  ·  ' + SnapFileSizeText(It.Bytes),
+          10.5, Cx + 12, Cy + 172, CardW - 90, 20, FPal.TextMuted);
+        if ItemIsMCP(It) then
+          begin
+            ZFillRR(D, Cx + CardW - 54, Cy + 156, 42, 20, 10, FPal.AccentSoft);
+            ZTextC(D, FText, 'MCP', 10, Cx + CardW - 54, Cy + 156, 42, 20, FPal.Accent);
+          end;
+        AddHot(CMD_ITEM_BASE + I, Cx, Cy, CardW, C_CARD_H);
+      end;
+  D.PopClip;
+
+  // scroll indicator
+  if FMaxScroll > 0 then
+    begin
+      Fx := C_CONTENT_X + C_CONTENT_W - 5;
+      Fy := C_GRID_Y + (FScrollY / (FMaxScroll + C_GRID_H)) * (C_GRID_H - 60);
+      ZFillRR(D, Fx, Fy, 4, 60, 2, FPal.BorderStrong);
+    end;
+
+  // footer action bar
+  Fx := C_CONTENT_X;
+  Fy := Surface.ClientHeight - 24 - 52;
+  Fw := C_CONTENT_W;
+  Fh := 52;
+  ZFillRR(D, Fx, Fy, Fw, Fh, 12, FPal.Surface);
+  ZStrokeRR(D, Fx + 0.5, Fy + 0.5, Fw - 1, Fh - 1, 12, FPal.Border, 1);
+  if (FSelected >= 0) and (FSelected <= High(FItems)) then
+    begin
+      It := FItems[FSelected];
+      ZTextC(D, FText, IntToStr(It.Width) + ' × ' + IntToStr(It.Height) + ' · ' +
+        SnapFileSizeText(It.Bytes), 12, Fx + 16, Fy, 220, Fh, FPal.Text);
+      ZTextC(D, FText, FormatItemTime(It.Created), 11, Fx + 226, Fy, 100, Fh, FPal.TextMuted);
+      Cmds[0] := CMD_ITEM_DELETE; Labels[0] := '删除'; Icons[0] := icTrash; BtnW[0] := 78; Styles[0] := 2;
+      Cmds[1] := CMD_ITEM_FOLDER; Labels[1] := '位置'; Icons[1] := icFolder; BtnW[1] := 78; Styles[1] := 1;
+      Cmds[2] := CMD_ITEM_SAVE; Labels[2] := '另存为'; Icons[2] := icSave; BtnW[2] := 90; Styles[2] := 1;
+      Cmds[3] := CMD_ITEM_PIN; Labels[3] := '固定'; Icons[3] := icPin; BtnW[3] := 78; Styles[3] := 1;
+      Cmds[4] := CMD_ITEM_COPY; Labels[4] := '复制'; Icons[4] := icCopy; BtnW[4] := 92; Styles[4] := 0;
+      BX2 := Fx + Fw - 10;
+      for K := 0 to 4 do
+        begin
+          BW := BtnW[K];
+          BX2 := BX2 - BW;
+          Btn(D, Cmds[K], BX2, Fy + 9, BW, 34, Labels[K], Styles[K], Icons[K]);
+          BX2 := BX2 - 8;
+        end;
+    end
+  else
+    begin
+      ZTextC(D, FText, '单击缩略图选中并操作 · 双击直接复制到剪贴板 · 滚轮翻阅', 11.5,
+        Fx + 16, Fy, Fw - 32, Fh, FPal.TextMuted);
+    end;
+end;
+
+procedure TZSnapMainForm.PaintSettings(D: TDrawEngine);
+const
+  ThemeCaps: array[0..2] of string = ('跟随系统', '浅色', '深色');
+  ThemeW: array[0..2] of Double = (96, 76, 76);
+  FmtCaps: array[0..2] of string = ('PNG', 'JPEG', 'WebP');
+var
+  X, W, Y, H: Integer;
+  Cx: Double;
+  I: Integer;
+  ChipW: Double;
+  SegX: Double;
+  Active: Boolean;
+  TW: Double;
+  LabelStr: string;
+  Vx: Double;
+  SaveDirLabelW: Double;
+begin
+  DrawHeading(D, '设置', '所有选项即时生效并写入 %APPDATA%\Z-Snap\settings.ini');
+  X := C_CONTENT_X; W := C_CONTENT_W;
+
+  // --- card: hotkeys
+  Y := 136; H := 118;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  ZTextL(D, FText, '全局热键', 13.5, X + 18, Y + 12, FPal.Text);
+  ZTextL(D, FText, '按下即冻结屏幕进入框选；若组合被其他程序占用会自动回退到下一个可用预设', 11,
+    X + 18, Y + 36, FPal.TextMuted);
+  Cx := X + 18;
+  for I := 0 to SnapHotkeyCount - 1 do
+    begin
+      LabelStr := SnapHotkeyDef(I).LabelText;
+      ChipW := ZTextW(FText, LabelStr, 12) + 30;
+      Active := (I = FSettings.HotkeyIndex);
+      if Active then
+        begin
+          ZFillRR(D, Cx, Y + 64, ChipW, 34, 9, FPal.Accent);
+          ZTextC(D, FText, LabelStr, 12, Cx, Y + 64, ChipW, 34, FPal.AccentInk);
+        end
+      else
+        begin
+          if Hover(CMD_HOTKEY_BASE + I) then
+              ZFillRR(D, Cx, Y + 64, ChipW, 34, 9, FPal.SurfaceHover)
+          else
+              ZFillRR(D, Cx, Y + 64, ChipW, 34, 9, FPal.SurfaceAlt);
+          ZStrokeRR(D, Cx + 0.5, Y + 64.5, ChipW - 1, 33, 9, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 12, Cx, Y + 64, ChipW, 34, FPal.Text);
+        end;
+      AddHot(CMD_HOTKEY_BASE + I, Cx, Y + 64, ChipW, 34);
+      Cx := Cx + ChipW + 10;
+    end;
+
+  // --- card: save & format
+  Y := 270; H := 206;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  // row 1: save dir
+  ZTextC(D, FText, '保存目录', 13, X + 18, Y + 14, 110, 32, FPal.Text);
+  D.PushClip(RectV2(X + 130, Y + 14, X + W - 190, Y + 46));
+  ZTextC(D, FText, AbbrevPath(FSettings.SaveDir), 11.5, X + 130, Y + 14, 520, 32, FPal.TextMuted);
+  D.PopClip;
+  Btn(D, CMD_OPEN_SAVEDIR, X + W - 18 - 64, Y + 15, 64, 30, '打开', 1);
+  Btn(D, CMD_SAVEDIR_CHANGE, X + W - 18 - 64 - 8 - 76, Y + 15, 76, 30, '更改…', 1);
+  ZBox(D, X + 18, Y + 58, W - 36, 1, FPal.Border);
+  // row 2: format
+  ZTextC(D, FText, '默认格式', 13, X + 18, Y + 70, 110, 32, FPal.Text);
+  SegX := X + 130;
+  for I := 0 to 2 do
+    begin
+      Active := Ord(FSettings.SaveFormat) = I;
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 70, 84, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 70.5, 83, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, FmtCaps[I], 12, SegX, Y + 70, 84, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_FORMAT_BASE + I) then
+              ZFillRR(D, SegX, Y + 70, 84, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 70, 84, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 70.5, 83, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, FmtCaps[I], 12, SegX, Y + 70, 84, 32, FPal.Text);
+        end;
+      AddHot(CMD_FORMAT_BASE + I, SegX, Y + 70, 84, 32);
+      SegX := SegX + 84 + 8;
+    end;
+  ZTextC(D, FText, '无损 PNG 适合截图存档；JPEG / WebP 体积更小（质量 92）', 11,
+    SegX + 6, Y + 70, X + W - SegX - 24, 32, FPal.TextMuted);
+  ZBox(D, X + 18, Y + 112, W - 36, 1, FPal.Border);
+  // row 3: auto save
+  ZTextC(D, FText, '自动保存', 13, X + 18, Y + 120, 110, 30, FPal.Text);
+  Toggle(D, CMD_AUTOSAVE, X + 130, Y + 123, FSettings.AutoSave);
+  ZTextC(D, FText, '框选复制后同时把原图写入保存目录', 11.5, X + 188, Y + 120, 420, 30, FPal.TextMuted);
+  // row 4: auto copy
+  ZTextC(D, FText, '自动复制', 13, X + 18, Y + 164, 110, 30, FPal.Text);
+  Toggle(D, CMD_AUTOCOPY, X + 130, Y + 167, FSettings.AutoCopy);
+  ZTextC(D, FText, '框选保存时同时复制一份到剪贴板', 11.5, X + 188, Y + 164, 420, 30, FPal.TextMuted);
+
+  // --- card: appearance & history
+  Y := 492; H := 150;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  ZTextC(D, FText, '界面主题', 13, X + 18, Y + 12, 110, 32, FPal.Text);
+  SegX := X + 130;
+  for I := 0 to 2 do
+    begin
+      Active := Ord(FSettings.ThemeOpt) = I;
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 12, ThemeW[I], 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ThemeW[I] - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, ThemeCaps[I], 12, SegX, Y + 12, ThemeW[I], 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_THEME_BASE + I) then
+              ZFillRR(D, SegX, Y + 12, ThemeW[I], 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 12, ThemeW[I], 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ThemeW[I] - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, ThemeCaps[I], 12, SegX, Y + 12, ThemeW[I], 32, FPal.Text);
+        end;
+      AddHot(CMD_THEME_BASE + I, SegX, Y + 12, ThemeW[I], 32);
+      SegX := SegX + ThemeW[I] + 8;
+    end;
+  ZTextC(D, FText, '右上角月亮 / 太阳按钮可随时快速切换深色与浅色', 11,
+    SegX + 6, Y + 12, X + W - SegX - 24, 32, FPal.TextMuted);
+
+  ZBox(D, X + 18, Y + 56, W - 36, 1, FPal.Border);
+  ZTextC(D, FText, '历史保留数', 13, X + 18, Y + 66, 110, 30, FPal.Text);
+  Btn(D, CMD_HIST_MINUS, X + 130, Y + 67, 30, 30, '', 1, icMinusSmall);
+  Vx := X + 168;
+  ZTextC(D, FText, IntToStr(FSettings.HistoryLimit) + ' 张', 12.5, Vx, Y + 66, 76, 30, FPal.Text);
+  Btn(D, CMD_HIST_PLUS, X + 252, Y + 67, 30, 30, '', 1, icPlus);
+  ZTextC(D, FText, '超出上限时自动清理最旧的截图文件（20–500）', 11, X + 300, Y + 66, 440, 30, FPal.TextMuted);
+
+  ZBox(D, X + 18, Y + 102, W - 36, 1, FPal.Border);
+  ZTextC(D, FText, '数据目录', 13, X + 18, Y + 108, 110, 40, FPal.Text);
+  Btn(D, CMD_DATADIR, X + 130, Y + 112, 132, 30, '打开数据目录', 1, icFolder);
+  ZTextC(D, FText, AbbrevPath(SnapAppDataDir), 11, X + 274, Y + 108, 480, 40, FPal.TextMuted);
+end;
+
+procedure TZSnapMainForm.PaintMCP(D: TDrawEngine);
+const
+  ToolNames: array[0..5] of string = ('zsnap_capture', 'zsnap_list_displays', 'zsnap_history_list',
+    'zsnap_history_get', 'zsnap_history_delete', 'zsnap_capabilities');
+  ToolDescs: array[0..5] of string = (
+    '抓屏：mode=full / monitor / rect / region，返回图片并可选择保存或复制',
+    '列出全部显示器与虚拟桌面边界、主屏标记',
+    '读取本机截图历史列表（分页、按时间倒序）',
+    '按 id 读取历史截图的 PNG 内容（base64 图片）',
+    '按 id 删除一条历史截图及其文件',
+    '返回服务端版本、能力与端口信息');
+var
+  X, W, Y, H, I: Integer;
+  Cx, Cy: Double;
+  Endpoint: string;
+  Code: array[0..6] of string;
+begin
+  DrawHeading(D, 'MCP 服务', '把 Z-Snap 的抓屏与历史库作为 MCP 工具暴露给本机 AI 客户端');
+  X := C_CONTENT_X; W := C_CONTENT_W;
+
+  // hero card
+  Y := 136; H := 132;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  Cx := X + 34; Cy := Y + 44;
+  if FMCPRunning then
+    begin
+      ZCircleFill(D, Cx, Cy, 13, FPal.SuccessSoft);
+      ZCircleFill(D, Cx, Cy, 6, FPal.Success);
+    end
+  else
+    begin
+      ZCircleFill(D, Cx, Cy, 13, FPal.SurfaceAlt);
+      ZCircleFill(D, Cx, Cy, 6, FPal.TextFaint);
+    end;
+  if FMCPRunning then
+      ZTextL(D, FText, 'MCP 服务运行中', 15, X + 58, Y + 30, FPal.Text)
+  else
+      ZTextL(D, FText, 'MCP 服务未启动', 15, X + 58, Y + 30, FPal.Text);
+  if FMCPRunning then
+      ZTextL(D, FText, '本机 AI 客户端可调用 6 个工具：实时抓屏、交互框选、显示器枚举与历史读取', 11.5,
+        X + 58, Y + 58, FPal.TextMuted)
+  else
+    begin
+      ZTextL(D, FText, '服务当前已停止。点击右侧按钮启动 HTTP MCP 服务（仅监听 127.0.0.1）', 11.5,
+        X + 58, Y + 58, FPal.TextMuted);
+      if FMCPError <> '' then
+        ZTextL(D, FText, FMCPError, 11, X + 58, Y + 78, FPal.Danger);
+    end;
+  Endpoint := 'HTTP  http://127.0.0.1:' + IntToStr(C_ZSnap_MCP_HTTP_PORT) + C_ZSnap_MCP_HTTP_PATH;
+  ZFillRR(D, X + 58, Y + 88, ZTextW(FText, Endpoint, 12) + 24, 30, 15, FPal.SurfaceAlt);
+  ZStrokeRR(D, X + 58.5, Y + 88.5, ZTextW(FText, Endpoint, 12) + 23, 29, 15, FPal.Border, 1);
+  ZTextC(D, FText, Endpoint, 12, X + 58, Y + 88, ZTextW(FText, Endpoint, 12) + 24, 30, FPal.Accent);
+  if FMCPRunning then
+      Btn(D, CMD_MCP_TOGGLE, X + W - 18 - 108, Y + 22, 108, 34, '停止服务', 2)
+  else
+      Btn(D, CMD_MCP_TOGGLE, X + W - 18 - 108, Y + 22, 108, 34, '启动服务', 0);
+
+  // tools card
+  Y := 284; H := 240;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  ZTextL(D, FText, '可用工具', 13.5, X + 18, Y + 12, FPal.Text);
+  ZTextR(D, FText, 'JSON-RPC 2.0 · Streamable HTTP', 11, X + 18, Y + 12, W - 36, 20, FPal.TextMuted);
+  for I := 0 to 5 do
+    begin
+      Cy := Y + 44 + I * 31;
+      if I mod 2 = 0 then
+          ZFillRR(D, X + 12, Cy, W - 24, 28, 6, FPal.SurfaceAlt);
+      ZTextC(D, FText, ToolNames[I], 12, X + 20, Cy, 196, 28, FPal.Accent);
+      ZTextC(D, FText, ToolDescs[I], 11.5, X + 222, Cy, W - 240, 28, FPal.TextMuted);
+    end;
+
+  // config card
+  Y := 540; H := 172;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  ZTextL(D, FText, '接入配置', 13.5, X + 18, Y + 12, FPal.Text);
+  ZTextC(D, FText, '复制后粘贴到支持 MCP 的客户端配置文件中', 11, X + 110, Y + 8, 380, 24, FPal.TextMuted);
+  Btn(D, CMD_MCP_COPY_STDIO, X + W - 18 - 128, Y + 10, 128, 30, '复制 stdio 配置', 1);
+  Btn(D, CMD_MCP_COPY_HTTP, X + W - 18 - 128 - 8 - 128, Y + 10, 128, 30, '复制 HTTP 配置', 3);
+  ZFillRR(D, X + 18, Y + 48, W - 36, 110, 8, FPal.SurfaceAlt);
+  Code[0] := '{';
+  Code[1] := '  "mcpServers": {';
+  Code[2] := '    "zsnap": {';
+  Code[3] := '      "url": "http://127.0.0.1:' + IntToStr(C_ZSnap_MCP_HTTP_PORT) + C_ZSnap_MCP_HTTP_PATH + '"';
+  Code[4] := '    }';
+  Code[5] := '  }';
+  Code[6] := '}';
+  for I := 0 to 6 do
+    if I mod 2 = 0 then
+        ZTextL(D, FText, Code[I], 11.5, X + 30, Y + 56 + I * 14, FPal.TextMuted)
+  else
+        ZTextL(D, FText, Code[I], 11.5, X + 30, Y + 56 + I * 14, FPal.Text);
+end;
+
+procedure TZSnapMainForm.PaintAbout(D: TDrawEngine);
+const
+  Chips: array[0..5] of string = ('Z.DrawEngine', 'Z.MemoryRaster', 'Z.Agg', 'Z.JLS', 'Z.Core', 'Z-UI 视觉系统');
+  Feats: array[0..4] of string = (
+    '全自绘界面：单进程原生 Windows 程序，无 Electron / WebView，启动即用',
+    '框选体验：冻结屏幕、放大镜像素取色、八方向手柄微调、多屏虚拟桌面',
+    '标注工具：矩形 / 椭圆 / 箭头 / 画笔 / 荧光笔 / 马赛克 / 文字，撤销重做',
+    '输出闭环：剪贴板、PNG / JPEG / WebP 另存、固定贴图、本地历史库',
+    '内置 MCP 服务：AI 客户端可直接抓屏、框选交互与读取历史');
+var
+  X, W, Y, H, I: Integer;
+  Cx, Cy, Tw: Double;
+begin
+  DrawHeading(D, '关于', '开源、通用、以产品体验为先的 Windows 截图工具');
+  X := C_CONTENT_X; W := C_CONTENT_W;
+
+  Y := 136; H := 372;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  // brand
+  ZFillRR(D, X + 28, Y + 28, 64, 64, 16, FPal.Accent);
+  ZDrawIcon(D, icCamera, X + 60, Y + 60, 36, FPal.AccentInk, 1.9);
+  ZTextL(D, FText, 'Z-Snap 截图', 24, X + 110, Y + 30, FPal.Text);
+  Tw := ZTextW(FText, 'v' + C_ZSnap_VERSION, 11) + 20;
+  ZFillRR(D, X + 262, Y + 34, Tw, 24, 12, FPal.AccentSoft);
+  ZTextC(D, FText, 'v' + C_ZSnap_VERSION, 11, X + 262, Y + 34, Tw, 24, FPal.Accent);
+  ZFillRR(D, X + 270 + Tw, Y + 34, 62, 24, 12, FPal.SuccessSoft);
+  ZTextC(D, FText, 'Windows', 10.5, X + 270 + Tw, Y + 34, 62, 24, FPal.Success);
+  ZTextL(D, FText, 'Windows 原生高性能截图工具：热键触发、像素级框选、即时标注、固定贴图，', 12,
+    X + 110, Y + 64, FPal.TextMuted);
+  ZTextL(D, FText, '并内置 MCP 服务供 AI 客户端调用。整个项目构建在 Z 系自研渲染与光栅栈之上。', 12,
+    X + 110, Y + 84, FPal.TextMuted);
+  // tech chips
+  Cx := X + 28;
+  for I := 0 to 5 do
+    begin
+      Tw := ZTextW(FText, Chips[I], 11) + 22;
+      ZFillRR(D, Cx, Y + 116, Tw, 28, 14, FPal.SurfaceAlt);
+      ZStrokeRR(D, Cx + 0.5, Y + 116.5, Tw - 1, 27, 14, FPal.Border, 1);
+      ZTextC(D, FText, Chips[I], 11, Cx, Y + 116, Tw, 28, FPal.Text);
+      Cx := Cx + Tw + 8;
+    end;
+  ZBox(D, X + 18, Y + 164, W - 36, 1, FPal.Border);
+  for I := 0 to 4 do
+    begin
+      Cy := Y + 178 + I * 34;
+      ZFillRR(D, X + 30, Cy + 2, 22, 22, 11, FPal.AccentSoft);
+      ZDrawIcon(D, icCheck, X + 41, Cy + 13, 13, FPal.Accent, 2.0);
+      ZTextC(D, FText, Feats[I], 12.5, X + 64, Cy, W - 90, 26, FPal.Text);
+    end;
+
+  // links card
+  Y := 524; H := 132;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  ZTextC(D, FText, '开源仓库', 12.5, X + 20, Y + 12, 100, 28, FPal.TextMuted);
+  ZTextC(D, FText, 'GitHub', 12.5, X + 130, Y + 12, 64, 28, FPal.Text);
+  ZTextC(D, FText, 'https://github.com/PassByYou888/Z-Snap', 12.5, X + 198, Y + 12, 520, 28, FPal.Accent);
+  ZTextC(D, FText, 'Gitee', 12.5, X + 130, Y + 44, 64, 28, FPal.Text);
+  ZTextC(D, FText, 'https://gitee.com/passbyyou888/Z-Snap', 12.5, X + 198, Y + 44, 520, 28, FPal.Accent);
+  ZBox(D, X + 18, Y + 82, W - 36, 1, FPal.Border);
+  ZTextC(D, FText, '开源许可  GPL-3.0-or-later   ·   Copyright (C) 2026 老张 (PassByYou888)', 11.5,
+    X + 20, Y + 90, W - 40, 32, FPal.TextMuted);
+end;
+
+procedure TZSnapMainForm.PaintToast(D: TDrawEngine);
+var
+  W, H: Integer;
+  Tw, Tx, Ty: Double;
+begin
+  if (FToastText = '') or (GetTickCount64 >= FToastUntil) then Exit;
+  W := Max(1, Surface.ClientWidth);
+  H := Max(1, Surface.ClientHeight);
+  Tw := ZTextW(FText, FToastText, 12.5) + 40;
+  if Tw > 760 then Tw := 760;
+  Tx := C_CONTENT_X + (C_CONTENT_W - Tw) / 2;
+  Ty := H - 24 - 52 - 16 - 38;
+  ZFillRR(D, Tx, Ty, Tw, 38, 19, ZColA(FPal.Text, 0.94));
+  ZTextC(D, FText, FToastText, 12.5, Tx, Ty, Tw, 38, FPal.Bg);
+end;
+
+// ---------------------------------------------------------------- hotkey / MCP
+
+procedure TZSnapMainForm.RegisterSnapHotkey;
+var
+  I, Idx, N: Integer;
+  Def: TSnapHotkeyDef;
+begin
+  UnregisterHotKey(Handle, 1);
+  FHotkeyOK := False;
+  N := SnapHotkeyCount;
+  Idx := FSettings.HotkeyIndex;
+  for I := 0 to N - 1 do
+    begin
+      Def := SnapHotkeyDef((Idx + I) mod N);
+      if RegisterHotKey(Handle, 1, Def.Mods or ZSNAP_MOD_NOREPEAT, Def.VK) then
+        begin
+          FHotkeyOK := True;
+          FHotkeyLabel := Def.LabelText;
+          // remember a fallback preset so the settings chips match the live hotkey
+          if ((Idx + I) mod N) <> FSettings.HotkeyIndex then
+            begin
+              FSettings.HotkeyIndex := (Idx + I) mod N;
+              SnapSettingsSave(FSettings);
+            end;
+          Exit;
+        end;
+    end;
+  Def := SnapHotkeyDef(Idx);
+  FHotkeyLabel := Def.LabelText;
+end;
+
+procedure TZSnapMainForm.CycleHotkey;
+var
+  I, N, StartIdx, TryIdx: Integer;
+  Def: TSnapHotkeyDef;
+begin
+  N := SnapHotkeyCount;
+  StartIdx := FSettings.HotkeyIndex;
+  for I := 1 to N do
+    begin
+      TryIdx := (StartIdx + I) mod N;
+      Def := SnapHotkeyDef(TryIdx);
+      UnregisterHotKey(Handle, 1);
+      if RegisterHotKey(Handle, 1, Def.Mods or ZSNAP_MOD_NOREPEAT, Def.VK) then
+        begin
+          FSettings.HotkeyIndex := TryIdx;
+          SnapSettingsSave(FSettings);
+          FHotkeyOK := True;
+          FHotkeyLabel := Def.LabelText;
+          ShowToast('全局热键已切换为 ' + Def.LabelText);
+          Repaint;
+          Exit;
+        end;
+    end;
+  // restore the previous one
+  RegisterSnapHotkey;
+  ShowToast('没有可用的热键预设，请先关闭占用热键的程序');
+  Repaint;
+end;
+
+procedure TZSnapMainForm.StartMCP;
+begin
+  if FMCPRunning then Exit;
+  if FMCPCore = nil then
+    FMCPCore := TZSnapMCPCore.Create(C_ZSnap_MCP_SERVER, SnapHistoryDir);
+  if FMCPServer = nil then
+    FMCPServer := TZSnapMCPHttpServer.Create(FMCPCore, '127.0.0.1', C_ZSnap_MCP_HTTP_PATH, FSettings.MCPToken);
+  if FMCPServer.Start then
+    begin
+      FMCPRunning := True;
+      FMCPError := '';
+    end
+  else
+    begin
+      FMCPRunning := False;
+      FMCPError := FMCPError + FMCPServer.LastError;
+    end;
+end;
+
+procedure TZSnapMainForm.StopMCP;
+begin
+  if FMCPServer <> nil then
+    begin
+      try
+        FMCPServer.Stop;
+      except
+      end;
+      FreeAndNil(FMCPServer);
+    end;
+  FMCPRunning := False;
+end;
+
+procedure TZSnapMainForm.CopyMcpHttpConfig;
+var
+  S: string;
+begin
+  S := '{' + #13#10 +
+    '  "mcpServers": {' + #13#10 +
+    '    "zsnap": {' + #13#10 +
+    '      "url": "http://127.0.0.1:' + IntToStr(C_ZSnap_MCP_HTTP_PORT) + C_ZSnap_MCP_HTTP_PATH + '"' + #13#10 +
+    '    }' + #13#10 +
+    '  }' + #13#10 + '}';
+  try
+    Clipboard.AsText := S;
+    ShowToast('已复制 HTTP 接入配置到剪贴板');
+  except
+    ShowToast('复制失败');
+  end;
+  Repaint;
+end;
+
+procedure TZSnapMainForm.CopyMcpStdioConfig;
+var
+  S, Exe: string;
+begin
+  Exe := StringReplace(IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'zsnap-cli.exe', '\', '\\', [rfReplaceAll]);
+  S := '{' + #13#10 +
+    '  "mcpServers": {' + #13#10 +
+    '    "zsnap": {' + #13#10 +
+    '      "command": "' + Exe + '",' + #13#10 +
+    '      "args": ["--stdio"]' + #13#10 +
+    '    }' + #13#10 +
+    '  }' + #13#10 + '}';
+  try
+    Clipboard.AsText := S;
+    ShowToast('已复制 stdio 接入配置到剪贴板');
+  except
+    ShowToast('复制失败');
+  end;
+  Repaint;
+end;
+
+// ---------------------------------------------------------------- actions
+
+function TZSnapMainForm.SaveRasterToDir(R: TMRaster): string;
+var
+  Fn, P: string;
+begin
+  Result := '';
+  if R = nil then Exit;
+  SnapEnsureDir(FSettings.SaveDir);
+  Fn := 'ZSnap_' + SnapDefaultCaptureName(FSettings.SaveFormat) + SnapFormatExt(FSettings.SaveFormat);
+  P := IncludeTrailingPathDelimiter(FSettings.SaveDir) + Fn;
+  if SnapSaveRaster(R, P, FSettings.SaveFormat, FSettings.JpegQuality) then
+      Result := P;
+end;
+
+function TZSnapMainForm.RunOverlay(out Kind: TSnapResultKind): TMRaster;
+var
+  Shot: TMRaster;
+  V: Windows.TRect;
+  Ovl: TZSnapOverlayForm;
+begin
+  Result := nil;
+  Kind := srNone;
+  if FInCapture then Exit;
+  FInCapture := True;
+  try
+    if Visible then Hide;
+    Shot := SnapCaptureFullScreen;
+    if Shot = nil then Exit;
+    V := SnapVirtualScreen;
+    Ovl := TZSnapOverlayForm.Create(nil);
+    try
+      Ovl.Prepare(Shot, V.Left, V.Top);
+      Shot := nil; // owned by overlay from now on
+      Ovl.ShowModal;
+      Kind := Ovl.ResultKind;
+      Result := Ovl.ResultRaster;
+      Ovl.ResultRaster := nil;
+    finally
+      Ovl.Free;
+    end;
+  finally
+    FInCapture := False;
+  end;
+end;
+
+procedure TZSnapMainForm.DoCaptureAction;
+var
+  R: TMRaster;
+  Kind: TSnapResultKind;
+  Item: TSnapHistoryItem;
+  Saved, Msg: string;
+  Pin: TZSnapPinForm;
+  WasHidden: Boolean;
+begin
+  WasHidden := not Visible;
+  try
+    R := RunOverlay(Kind);
+  except
+    on E: Exception do
+      begin
+        ShowToast('截屏失败: ' + E.Message);
+        Repaint;
+        Exit;
+      end;
+  end;
+  if (R = nil) or (Kind = srNone) then
+    begin
+      if R <> nil then R.Free;
+      Exit;
+    end;
+  // record into local history library
+  if SnapHistoryAdd(R, 'hotkey', Item, FSettings.HistoryLimit) then
+    begin
+      RefreshHistory(True);
+      FSelected := 0;
+      FScrollY := 0;
+      ClampScroll;
+      EnsureThumbs;
+    end;
+  Msg := '';
+  case Kind of
+    srCopy:
+      begin
+        if SnapSetClipboardImage(R) then
+        begin
+          Msg := '已复制到剪贴板 · ' + IntToStr(R.Width) + ' × ' + IntToStr(R.Height);
+          if FSettings.AutoSave then
+            begin
+              Saved := SaveRasterToDir(R);
+              if Saved <> '' then
+                Msg := Msg + '，并已保存';
+            end;
+        end
+        else
+            Msg := '写入剪贴板失败';
+      end;
+    srSave:
+      begin
+        Saved := SaveRasterToDir(R);
+        if Saved <> '' then
+          begin
+            Msg := '已保存：' + ExtractFileName(Saved);
+            if FSettings.AutoCopy then SnapSetClipboardImage(R);
+          end
+        else
+            Msg := '保存失败，请检查保存目录';
+      end;
+    srPin:
+      begin
+        Pin := TZSnapPinForm.Create(Application);
+        Pin.SetRaster(R);
+        R := nil; // owned by pin window
+        Pin.Show;
+        Msg := '已固定到桌面 · 双击关闭';
+      end;
+  end;
+  if R <> nil then FreeAndNil(R);
+  if not WasHidden then
+    begin
+      Show;
+      BringToFront;
+      if Msg <> '' then ShowToast(Msg);
+      Repaint;
+    end
+  else if Msg <> '' then
+    begin
+      // started from tray / hotkey while hidden: surface the result as a tray hint
+      try
+        TrayIcon.Hint := 'Z-Snap 截图 — ' + Msg;
+      except
+      end;
+    end;
+end;
+
+procedure TZSnapMainForm.HandleMCPCaptureRequest;
+var
+  R: TMRaster;
+  Kind: TSnapResultKind;
+  Item: TSnapHistoryItem;
+begin
+  R := nil;
+  try
+    R := RunOverlay(Kind);
+    if (R <> nil) and (Kind <> srNone) then
+      begin
+        SnapHistoryAdd(R, 'mcp:region', Item, FSettings.HistoryLimit);
+        RefreshHistory(True);
+        FSelected := 0;
+        ClampScroll;
+        EnsureThumbs;
+      end;
+  except
+    on E: Exception do
+      begin
+        if R <> nil then FreeAndNil(R);
+        R := nil;
+      end;
+  end;
+  GMCPCapResult := R;
+  if GMCPCapEvent <> 0 then SetEvent(GMCPCapEvent);
+  if Visible then Repaint;
+end;
+
+procedure TZSnapMainForm.DoHistoryCopy(Idx: Integer);
+var
+  R: TMRaster;
+begin
+  if (Idx < 0) or (Idx > High(FItems)) then Exit;
+  R := SnapHistoryLoad(FItems[Idx]);
+  if R = nil then
+    begin
+      ShowToast('历史文件不存在');
+      Repaint;
+      Exit;
+    end;
+  if SnapSetClipboardImage(R) then
+      ShowToast('已复制到剪贴板 · ' + IntToStr(R.Width) + ' × ' + IntToStr(R.Height))
+  else
+      ShowToast('写入剪贴板失败');
+  R.Free;
+  Repaint;
+end;
+
+procedure TZSnapMainForm.DoHistorySave(Idx: Integer);
+var
+  R: TMRaster;
+  Dlg: TSaveDialog;
+  Fn: string;
+begin
+  if (Idx < 0) or (Idx > High(FItems)) then Exit;
+  Dlg := TSaveDialog.Create(nil);
+  try
+    Dlg.InitialDir := FSettings.SaveDir;
+    Dlg.FileName := FItems[Idx].Id + SnapFormatExt(FSettings.SaveFormat);
+    Dlg.DefaultExt := StringReplace(SnapFormatExt(FSettings.SaveFormat), '.', '', []);
+    Dlg.Filter := 'PNG 图片 (*.png)|*.png|JPEG 图片 (*.jpg)|*.jpg|WebP 图片 (*.webp)|*.webp';
+    Dlg.FilterIndex := Ord(FSettings.SaveFormat) + 1;
+    Dlg.Options := [ofOverwritePrompt, ofHideReadOnly];
+    if not Dlg.Execute then Exit;
+    Fn := Dlg.FileName;
+  finally
+    Dlg.Free;
+  end;
+  R := SnapHistoryLoad(FItems[Idx]);
+  if R = nil then
+    begin
+      ShowToast('历史文件不存在');
+      Repaint;
+      Exit;
+    end;
+  if SnapSaveRaster(R, Fn, FormatForExt(Fn), FSettings.JpegQuality) then
+      ShowToast('已另存为：' + ExtractFileName(Fn))
+  else
+      ShowToast('保存失败');
+  R.Free;
+  Repaint;
+end;
+
+procedure TZSnapMainForm.DoHistoryPin(Idx: Integer);
+var
+  R: TMRaster;
+  Pin: TZSnapPinForm;
+begin
+  if (Idx < 0) or (Idx > High(FItems)) then Exit;
+  R := SnapHistoryLoad(FItems[Idx]);
+  if R = nil then
+    begin
+      ShowToast('历史文件不存在');
+      Repaint;
+      Exit;
+    end;
+  Pin := TZSnapPinForm.Create(Application);
+  Pin.SetRaster(R);
+  Pin.Show;
+  ShowToast('已固定到桌面 · 双击关闭');
+  Repaint;
+end;
+
+procedure TZSnapMainForm.DoHistoryDelete(Idx: Integer);
+begin
+  if (Idx < 0) or (Idx > High(FItems)) then Exit;
+  SnapHistoryDelete(FItems[Idx].Id);
+  RefreshHistory(False);
+  FSelected := -1;
+  ShowToast('已删除该条历史');
+  Repaint;
+end;
+
+procedure TZSnapMainForm.DoClearHistory;
+begin
+  if Length(FItems) = 0 then Exit;
+  if MessageDlg('确定清空全部截图历史吗？此操作会删除历史库中的全部文件，且不可恢复。',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes then Exit;
+  SnapHistoryClear;
+  RefreshHistory(True);
+  FSelected := -1;
+  ShowToast('截图历史已清空');
+  Repaint;
+end;
+
+procedure TZSnapMainForm.ChooseSaveDir;
+var
+  Dlg: TSelectDirectoryDialog;
+begin
+  Dlg := TSelectDirectoryDialog.Create(nil);
+  try
+    Dlg.InitialDir := FSettings.SaveDir;
+    if not Dlg.Execute then Exit;
+    if Dlg.FileName <> '' then
+      begin
+        FSettings.SaveDir := ExcludeTrailingPathDelimiter(Dlg.FileName);
+        SnapSettingsSave(FSettings);
+        ShowToast('保存目录已更新');
+        Repaint;
+      end;
+  finally
+    Dlg.Free;
+  end;
+end;
+
+procedure TZSnapMainForm.ExecuteCmd(Cmd: Integer);
+begin
+  if (Cmd >= CMD_ITEM_BASE) and (Cmd < CMD_ITEM_BASE + 10000) then
+    begin
+      SelectItem(Cmd - CMD_ITEM_BASE);
+      Exit;
+    end;
+  if (Cmd >= CMD_NAV_BASE) and (Cmd <= CMD_NAV_BASE + 3) then
+    begin
+      NavTo(Cmd - CMD_NAV_BASE);
+      Exit;
+    end;
+  if (Cmd >= CMD_HOTKEY_BASE) and (Cmd < CMD_HOTKEY_BASE + 4) then
+    begin
+      FSettings.HotkeyIndex := Cmd - CMD_HOTKEY_BASE;
+      SnapSettingsSave(FSettings);
+      RegisterSnapHotkey;
+      ShowToast('全局热键：' + FHotkeyLabel + IfThenStr(FHotkeyOK, '', '（被占用）'));
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_FORMAT_BASE) and (Cmd < CMD_FORMAT_BASE + 3) then
+    begin
+      FSettings.SaveFormat := TSnapSaveFormat(Cmd - CMD_FORMAT_BASE);
+      SnapSettingsSave(FSettings);
+      ShowToast('默认保存格式：' + SnapFormatLabel(FSettings.SaveFormat));
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_THEME_BASE) and (Cmd < CMD_THEME_BASE + 3) then
+    begin
+      FSettings.ThemeOpt := TSnapThemeOpt(Cmd - CMD_THEME_BASE);
+      SnapSettingsSave(FSettings);
+      ApplyTheme;
+      ShowToast('界面主题已更新');
+      Repaint;
+      Exit;
+    end;
+  case Cmd of
+    CMD_CAPTURE, CMD_EMPTY_CAPTURE: DoCaptureAction;
+    CMD_CLEAR_HISTORY: DoClearHistory;
+    CMD_ITEM_COPY: DoHistoryCopy(FSelected);
+    CMD_ITEM_SAVE: DoHistorySave(FSelected);
+    CMD_ITEM_PIN: DoHistoryPin(FSelected);
+    CMD_ITEM_DELETE: DoHistoryDelete(FSelected);
+    CMD_ITEM_FOLDER:
+      begin
+        SnapOpenFolder(SnapHistoryDir);
+        ShowToast('已打开历史库目录');
+        Repaint;
+      end;
+    CMD_THEME_TOGGLE:
+      begin
+        if FThemeDark then FSettings.ThemeOpt := tmLight else FSettings.ThemeOpt := tmDark;
+        SnapSettingsSave(FSettings);
+        ApplyTheme;
+        Repaint;
+      end;
+    CMD_MIN: Hide;
+    CMD_CLOSE: Hide;
+    CMD_HOTKEY_CYCLE: CycleHotkey;
+    CMD_AUTOSAVE:
+      begin
+        FSettings.AutoSave := not FSettings.AutoSave;
+        SnapSettingsSave(FSettings);
+        ShowToast('自动保存：' + IfThenStr(FSettings.AutoSave, '开', '关'));
+        Repaint;
+      end;
+    CMD_AUTOCOPY:
+      begin
+        FSettings.AutoCopy := not FSettings.AutoCopy;
+        SnapSettingsSave(FSettings);
+        ShowToast('自动复制：' + IfThenStr(FSettings.AutoCopy, '开', '关'));
+        Repaint;
+      end;
+    CMD_HIST_MINUS:
+      begin
+        if FSettings.HistoryLimit > 20 then FSettings.HistoryLimit := FSettings.HistoryLimit - 10;
+        SnapSettingsSave(FSettings);
+        RefreshHistory(True);
+        Repaint;
+      end;
+    CMD_HIST_PLUS:
+      begin
+        if FSettings.HistoryLimit < 500 then FSettings.HistoryLimit := FSettings.HistoryLimit + 10;
+        SnapSettingsSave(FSettings);
+        RefreshHistory(True);
+        Repaint;
+      end;
+    CMD_SAVEDIR_CHANGE: ChooseSaveDir;
+    CMD_OPEN_SAVEDIR:
+      begin
+        SnapOpenFolder(FSettings.SaveDir);
+        ShowToast('已打开保存目录');
+        Repaint;
+      end;
+    CMD_DATADIR: SnapOpenFolder(SnapAppDataDir);
+    CMD_MCP_TOGGLE:
+      begin
+        if FMCPRunning then
+          begin
+            StopMCP;
+            ShowToast('MCP 服务已停止');
+          end
+        else
+          begin
+            StartMCP;
+            if FMCPRunning then ShowToast('MCP 服务已启动 · 127.0.0.1:' + IntToStr(C_ZSnap_MCP_HTTP_PORT))
+            else ShowToast('MCP 服务启动失败：' + FMCPError);
+          end;
+        Repaint;
+      end;
+    CMD_MCP_COPY_HTTP: CopyMcpHttpConfig;
+    CMD_MCP_COPY_STDIO: CopyMcpStdioConfig;
+  end;
+end;
+
+// ---------------------------------------------------------------- mouse
+
+procedure TZSnapMainForm.SurfaceMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+var
+  Hit: Integer;
+begin
+  if Button <> mbLeft then Exit;
+  Hit := HitTest(X, Y);
+  FPressCmd := Hit;
+  if Hit = 0 then
+    begin
+      if Y < C_TOPBAR_H then
+        begin
+          ReleaseCapture;
+          SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+        end;
+    end;
+end;
+
+procedure TZSnapMainForm.SurfaceMouseMove(Sender: TObject; Shift: TShiftState;
+  X, Y: Integer);
+var
+  Hit: Integer;
+begin
+  Hit := HitTest(X, Y);
+  if Hit <> FHoverCmd then
+    begin
+      FHoverCmd := Hit;
+      if Hit <> 0 then Surface.Cursor := crHandPoint
+      else Surface.Cursor := crDefault;
+      Repaint;
+    end;
+end;
+
+procedure TZSnapMainForm.SurfaceMouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+var
+  Hit, Cmd: Integer;
+begin
+  if Button <> mbLeft then Exit;
+  Cmd := FPressCmd;
+  FPressCmd := 0;
+  if Cmd = 0 then Exit;
+  Hit := HitTest(X, Y);
+  if Hit <> Cmd then Exit;
+  ExecuteCmd(Cmd);
+end;
+
+procedure TZSnapMainForm.SurfaceDblClick(Sender: TObject);
+var
+  Hit: Integer;
+begin
+  Hit := HitTest(Surface.ScreenToClient(Mouse.CursorPos).X, Surface.ScreenToClient(Mouse.CursorPos).Y);
+  if (Hit >= CMD_ITEM_BASE) and (Hit < CMD_ITEM_BASE + 10000) then
+      DoHistoryCopy(Hit - CMD_ITEM_BASE);
+end;
+
+procedure TZSnapMainForm.SurfaceMouseWheel(Sender: TObject; Shift: TShiftState;
+  WheelDelta: Integer; MousePos: TPoint; var Handled: Boolean);
+var
+  Step: Integer;
+begin
+  if FPage <> 0 then Exit;
+  Step := WheelDelta div 120;
+  if Step = 0 then
+    begin
+      if WheelDelta > 0 then Step := 1 else Step := -1;
+    end;
+  FScrollY := FScrollY - Step * 110;
+  ClampScroll;
+  EnsureThumbs;
+  FHoverCmd := 0;
+  Handled := True;
+  Repaint;
+end;
+
+// ---------------------------------------------------------------- tray
+
+procedure TZSnapMainForm.TrayIconClick(Sender: TObject);
+begin
+  Show;
+  WindowState := wsNormal;
+  BringToFront;
+  Repaint;
+end;
+
+procedure TZSnapMainForm.MiCaptureClick(Sender: TObject);
+begin
+  DoCaptureAction;
+end;
+
+procedure TZSnapMainForm.MiOpenClick(Sender: TObject);
+begin
+  TrayIconClick(nil);
+end;
+
+procedure TZSnapMainForm.MiExitClick(Sender: TObject);
+begin
+  FReallyExit := True;
+  try
+    TrayIcon.Visible := False;
+  except
+  end;
+  Application.Terminate;
+end;
+
+initialization
+  SnapMCPInteractiveCapture := @MCPRegionBridge;
+end.

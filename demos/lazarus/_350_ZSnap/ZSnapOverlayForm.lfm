@@ -1,0 +1,55 @@
+object ZSnapOverlayForm: TZSnapOverlayForm
+  Left = 0
+  Top = 0
+  Width = 800
+  Height = 600
+  BorderStyle = bsNone
+  Caption = 'Z-Snap Capture'
+  ClientHeight = 600
+  ClientWidth = 800
+  Color = clBlack
+  DoubleBuffered = True
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -12
+  Font.Name = 'Segoe UI'
+  Font.Style = []
+  FormStyle = fsStayOnTop
+  KeyPreview = True
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  OnKeyPress = FormKeyPress
+  OnUTF8KeyPress = FormUTF8KeyPress
+  OnMouseWheel = FormMouseWheel
+  Position = poDesigned
+  ShowInTaskBar = stNever
+  object Surface: TImage
+    Left = 0
+    Top = 0
+    Width = 800
+    Height = 600
+    Align = alClient
+    Stretch = False
+    OnDblClick = SurfaceDblClick
+    OnMouseDown = SurfaceMouseDown
+    OnMouseMove = SurfaceMouseMove
+    OnMouseUp = SurfaceMouseUp
+  end
+  object InlineEdit: TEdit
+    Left = 0
+    Top = 0
+    Width = 240
+    Height = 34
+    BorderStyle = bsNone
+    Color = 2038813
+    Font.Height = -20
+    Font.Name = 'Microsoft YaHei UI'
+    Font.Style = []
+    ParentFont = False
+    TabOrder = 0
+    Visible = False
+    OnChange = InlineEditChange
+    OnKeyDown = InlineEditKeyDown
+  end
+end
