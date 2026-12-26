@@ -1,0 +1,29 @@
+# Build outputs
+demos/lazarus/Binary/
+demos/lazarus/Temp/
+**/Temp/
+**/Binary/
+*.exe
+*.ppu
+*.o
+*.or
+*.rst
+*.compiled
+*.dcu
+*.dcp
+*.dsk
+*.identcache
+*.local
+*.stat
+*.map
+*.log
+__history/
+__recovery/
+
+# Release staging (published as Release assets, not committed)
+release/
+
+# Local runtime data
+*.ini
+history/
+overlay.log

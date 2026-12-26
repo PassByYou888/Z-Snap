@@ -1,0 +1,28 @@
+* text=auto eol=crlf
+*.pas text eol=crlf
+*.inc text eol=crlf
+*.dpr text eol=crlf
+*.lpr text eol=crlf
+*.dproj text eol=crlf
+*.lpi text eol=crlf
+*.lfm text eol=crlf
+*.lpk text eol=crlf
+*.pms text eol=crlf
+*.md text eol=crlf
+*.txt text eol=crlf
+*.json text eol=crlf
+*.cfg text eol=crlf
+*.rc text eol=crlf
+*.asm text eol=crlf
+*.iss text eol=crlf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.RES binary
+*.zFont binary
+*.obj binary
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.ico binary
+*.webp binary
+*.zip binary

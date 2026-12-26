@@ -1,0 +1,152 @@
+{
+  "project": "Z-Snap",
+  "version": "1.0.0",
+  "release_date": "2026-12-27",
+  "license": "GPL-3.0-or-later",
+  "author": "老张 (PassByYou888)",
+  "platform": "Windows x64",
+  "toolchain": "Lazarus 4.8 / FPC 3.2.2",
+  "repositories": [
+    "https://github.com/PassByYou888/Z-Snap",
+    "https://gitee.com/passbyyou888/Z-Snap"
+  ],
+  "binaries": [
+    {
+      "file": "ZSnap.exe",
+      "bytes": 14108160,
+      "sha256": "c8c2b58fb70288ed5fa676dfde6db741044ed453e24bc36da53f85fd1b2e6498"
+    },
+    {
+      "file": "zsnap-cli.exe",
+      "bytes": 11472896,
+      "sha256": "c3df41c6805509fc2d9c095f971460ea3c90b45b7d83c0a136cf2143c830ab63"
+    }
+  ],
+  "release": [
+    {
+      "file": "ZSnap-1.0.0-win64-portable.zip",
+      "bytes": 22873963,
+      "sha256": "337584aea1f8dcee3292c30e570fa703eeead3025e4d6c3e5102ec19adad9014"
+    }
+  ],
+  "mcp": {
+    "protocol": "2025-06-18",
+    "endpoint": "http://127.0.0.1:19893/mcp",
+    "tools": [
+      "zsnap_capture",
+      "zsnap_list_displays",
+      "zsnap_history_list",
+      "zsnap_history_get",
+      "zsnap_history_delete",
+      "zsnap_capabilities"
+    ],
+    "server": "zsnap-mcp"
+  },
+  "screenshots": [
+    {
+      "file": "annotated_result.png",
+      "width": 640,
+      "height": 400,
+      "bytes": 23211,
+      "sha256": "b85a22c7d6f763397c1db91a78e5dfc1e19648f743bdf420291092dc2c65925d"
+    },
+    {
+      "file": "main_history_dark.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 41941,
+      "sha256": "28790bd630d06e7d0a458fc5927a0b94c6ec9d4295cf1f03464f0d5fb7c4e3b2"
+    },
+    {
+      "file": "main_history_light.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 42582,
+      "sha256": "6a7933dc1db73faeaeffa27cfe8cb01835e5ee89884fe27ac0e77a03475195a3"
+    },
+    {
+      "file": "main_history_selected_dark.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 44690,
+      "sha256": "c382a46ed2d6da76becc7031234c20ee61a118f37272edd5a798aaf441957ca4"
+    },
+    {
+      "file": "main_history_selected_light.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 45173,
+      "sha256": "f5302574dcee605ab83f4268daa87a041e6acbbe7b6c10cea3239b02d5eb53c3"
+    },
+    {
+      "file": "overlay_annotated.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 133611,
+      "sha256": "7a822997294dbe727113ec1e280292a65df81103f414b2d2f902f343d1467b7e"
+    },
+    {
+      "file": "overlay_empty.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 120077,
+      "sha256": "95624b9c8d65fc415c584b23473fe2245c146f4cdbb4c6a490ad91c6a3ca606f"
+    },
+    {
+      "file": "overlay_selection.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 126330,
+      "sha256": "761f79568b7c9a47ec08a01d79968ee0c4dba72db5127818551587c0db83ec98"
+    },
+    {
+      "file": "overlay_text_editing.png",
+      "width": 1920,
+      "height": 1080,
+      "bytes": 133655,
+      "sha256": "0b3a646a557c50531f4d51eb10d3c3023d42b71c2ba694d1fab4f3b03a1bac1f"
+    },
+    {
+      "file": "page_about_dark.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 56951,
+      "sha256": "391e032b6b2d359a51e68beffc6d7323a60cb6ed2a42496aee3c6fe4db6b4827"
+    },
+    {
+      "file": "page_about_light.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 57118,
+      "sha256": "4d50d74b950dee3b8b67eaef8bd03eaadd6dac156117fa7a9436cfdb0081cceb"
+    },
+    {
+      "file": "page_mcp_dark.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 54982,
+      "sha256": "d3c12c09e611dd83db68486d7dac90f611b2d79506298ade98392549a935140a"
+    },
+    {
+      "file": "page_mcp_light.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 55548,
+      "sha256": "e49bd10db127e366f2aba16a6926b464df03b19865446439159a713392bceff5"
+    },
+    {
+      "file": "page_settings_dark.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 53989,
+      "sha256": "97ede53e0e9ffd57d6ca210fda4d48befe05703497c293ec76b1cab69d9e4468"
+    },
+    {
+      "file": "page_settings_light.png",
+      "width": 1180,
+      "height": 760,
+      "bytes": 54393,
+      "sha256": "62e780653fd074f773c1bbda98c5865b40fb68de07caeb92dfa6f07c5f864a83"
+    }
+  ]
+}
