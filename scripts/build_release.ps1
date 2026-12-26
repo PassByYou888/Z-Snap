@@ -1,0 +1,94 @@
+﻿# Z-Snap 发布打包脚本：便携 zip + SHA256SUMS
+# 用法：
+#   powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -SkipBuild
+param(
+  [switch]$SkipBuild,
+  [string]$Version = '1.0.0',
+  [string]$Lazbuild = $env:ZSNAP_LAZBUILD
+)
+
+$ErrorActionPreference = 'Stop'
+$repo = Split-Path -Parent $PSScriptRoot
+$bin  = Join-Path $repo 'demos\lazarus\Binary'
+$proj = Join-Path $repo 'demos\lazarus\_350_ZSnap'
+$rel  = Join-Path $repo 'release'
+$stage = Join-Path $rel 'stage'
+
+if (-not $SkipBuild) {
+  if (-not $Lazbuild) {
+    $cmd = Get-Command lazbuild -ErrorAction SilentlyContinue
+    if ($cmd) { $Lazbuild = $cmd.Source }
+  }
+  if (-not $Lazbuild) { throw 'lazbuild not found: pass -Lazbuild <path> or set ZSNAP_LAZBUILD' }
+  Get-Process ZSnap -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep -Milliseconds 500
+  Push-Location $proj
+  try {
+    foreach ($lpi in @('ZSnap.lpi', 'ZSnapCli.lpi')) {
+      Write-Host "[build] lazbuild $lpi"
+      & $Lazbuild $lpi | Out-Null
+      if ($LASTEXITCODE -ne 0) { throw "lazbuild failed: $lpi" }
+    }
+  } finally { Pop-Location }
+}
+
+foreach ($f in @('ZSnap.exe', 'zsnap-cli.exe', 'zsnap.ico')) {
+  $p = Join-Path $bin $f
+  if (-not (Test-Path -LiteralPath $p)) { throw "missing build output: $p" }
+}
+Copy-Item -LiteralPath (Join-Path $repo 'assets\zsnap.ico') -Destination (Join-Path $bin 'zsnap.ico') -Force
+
+if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+New-Item -ItemType Directory -Path $stage -Force | Out-Null
+$stageDocs = Join-Path $stage 'docs'
+New-Item -ItemType Directory -Path $stageDocs -Force | Out-Null
+$stageLic = Join-Path $stage 'LICENSES'
+New-Item -ItemType Directory -Path $stageLic -Force | Out-Null
+$stageShots = Join-Path $stage 'screenshots'
+New-Item -ItemType Directory -Path $stageShots -Force | Out-Null
+
+foreach ($f in @('ZSnap.exe', 'zsnap-cli.exe', 'zsnap.ico')) {
+  Copy-Item -LiteralPath (Join-Path $bin $f) -Destination (Join-Path $stage $f) -Force
+}
+foreach ($f in @('README.md', 'README_en.md', 'LICENSE', 'LICENSE_OVERVIEW.md', 'THIRD_PARTY_NOTICES.md', 'PLATFORM_COMPATIBILITY.md', 'CHANGELOG.md')) {
+  $src = Join-Path $repo $f
+  if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $stage $f) -Force }
+}
+foreach ($f in @('PRODUCT.md', 'DESIGN.md', 'UI_DESIGN.md', 'UI_PRODUCT_DESIGN.md', 'ARCHITECTURE.md', 'MCP_API.md', 'verification.md')) {
+  $src = Join-Path $repo "docs\$f"
+  if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $stageDocs $f) -Force }
+}
+if (Test-Path -LiteralPath (Join-Path $repo 'LICENSES')) {
+  Copy-Item -Path (Join-Path $repo 'LICENSES\*') -Destination $stageLic -Force
+}
+if (Test-Path -LiteralPath (Join-Path $repo 'demos\screenshots')) {
+  Copy-Item -Path (Join-Path $repo 'demos\screenshots\*') -Destination $stageShots -Force
+}
+
+$quick = @'
+Z-Snap 截图 便携版 1.0.0（Windows 10 / 11 x64）
+
+1. 双击 ZSnap.exe 启动，常驻托盘；首次运行默认热键为 Alt + A（若被占用会自动切换为可用预设）。
+2. 按热键冻结全屏 → 拖拽框选 → 用悬浮工具栏标注 → Enter 复制 / Ctrl+S 另存 / Ctrl+Shift+Enter 固定贴图。
+3. zsnap-cli.exe 为控制台伴生工具：--stdio 提供 MCP stdio 服务，--capture / --capture-rect 支持脚本抓屏。
+4. MCP 服务默认随主程序启动：http://127.0.0.1:19893/mcp（仅本机可访问）。
+5. 设置与历史只保存在本机 %APPDATA%\Z-Snap，默认保存目录 %USERPROFILE%\Pictures\Z-Snap。
+6. 许可协议 GPL-3.0-or-later，详见 LICENSE 与 docs\MCP_API.md、screenshots\ 实机截图。
+'@
+Set-Content -LiteralPath (Join-Path $stage 'QUICKSTART.txt') -Value $quick -Encoding UTF8
+
+$zip = Join-Path $rel "ZSnap-$Version-win64-portable.zip"
+if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
+Remove-Item -LiteralPath $stage -Recurse -Force
+
+$sums = @()
+$sums += ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path -Leaf $zip))
+$setup = Join-Path $rel "ZSnap-Setup-$Version.exe"
+if (Test-Path -LiteralPath $setup) {
+  $sums += ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLower() + '  ' + (Split-Path -Leaf $setup))
+}
+Set-Content -LiteralPath (Join-Path $rel 'SHA256SUMS.txt') -Value $sums -Encoding ASCII
+Write-Host "[release] $zip"
+$sums | ForEach-Object { Write-Host "[sha256] $_" }
