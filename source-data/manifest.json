@@ -1,6 +1,6 @@
 {
   "project": "Z-Snap",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "release_date": "2026-12-27",
   "license": "GPL-3.0-or-later",
   "author": "老张 (PassByYou888)",
@@ -13,20 +13,25 @@
   "binaries": [
     {
       "file": "ZSnap.exe",
-      "bytes": 14108160,
-      "sha256": "c8c2b58fb70288ed5fa676dfde6db741044ed453e24bc36da53f85fd1b2e6498"
+      "bytes": 14171136,
+      "sha256": "7114c1ba5e029c173744fb337b3e174d8522d02881eb07d1126567bea8ea5272"
     },
     {
       "file": "zsnap-cli.exe",
-      "bytes": 11472896,
-      "sha256": "c3df41c6805509fc2d9c095f971460ea3c90b45b7d83c0a136cf2143c830ab63"
+      "bytes": 11518976,
+      "sha256": "2fdf5dfe078b4b5daafa6e2f885b67f6f8ef5c2dd5776695b1a9e31fafb156de"
     }
   ],
   "release": [
     {
-      "file": "ZSnap-1.1.0-win64-portable.zip",
-      "bytes": 22873963,
-      "sha256": "337584aea1f8dcee3292c30e570fa703eeead3025e4d6c3e5102ec19adad9014"
+      "file": "ZSnap-1.1.1-win64-portable.zip",
+      "bytes": 23321779,
+      "sha256": "c1e3f034addfd55d3029bb51ef04b26fca2698a60eb5405e27847decf3d024e1"
+    },
+    {
+      "file": "ZSnap-Setup-1.1.1.exe",
+      "bytes": 23547027,
+      "sha256": "5960716e6d8829cd8cc07346584dbc16ac83e32e598ad4346ebe7f854a84ada7"
     }
   ],
   "mcp": {
