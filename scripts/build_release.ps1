@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -SkipBuild
 param(
   [switch]$SkipBuild,
-  [string]$Version = '1.0.0',
+  [string]$Version = '1.1.0',
   [string]$Lazbuild = $env:ZSNAP_LAZBUILD
 )
 
@@ -67,7 +67,7 @@ if (Test-Path -LiteralPath (Join-Path $repo 'demos\screenshots')) {
 }
 
 $quick = @'
-Z-Snap 截图 便携版 1.0.0（Windows 10 / 11 x64）
+Z-Snap 截图 便携版 1.1.0（Windows 10 / 11 x64）
 
 1. 双击 ZSnap.exe 启动，常驻托盘；首次运行默认热键为 Alt + A（若被占用会自动切换为可用预设）。
 2. 按热键冻结全屏 → 拖拽框选 → 用悬浮工具栏标注 → Enter 复制 / Ctrl+S 另存 / Ctrl+Shift+Enter 固定贴图。
