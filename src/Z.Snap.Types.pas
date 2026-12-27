@@ -16,19 +16,19 @@ uses
   Z.Core, Z.Geometry2D, Z.MemoryRaster;
 
 const
-  C_ZSnap_VERSION = '2.0.0';
+  C_ZSnap_VERSION = '2.1.0';
   C_ZSnap_APP = 'Z-Snap';
   C_ZSnap_MCP_SERVER = 'zsnap-mcp';
   C_ZSnap_MCP_PROTOCOL = '2025-06-18';
-  C_ZSnap_MCP_VERSION = '2.0.0';
+  C_ZSnap_MCP_VERSION = '2.1.0';
   C_ZSnap_MCP_HTTP_PORT = 19893;
   C_ZSnap_MCP_HTTP_PATH = '/mcp';
   C_ZSnap_HOTKEY_DEFAULT_INDEX = 0;
   C_ZSnap_HISTORY_LIMIT_DEFAULT = 120;
 
 type
-  TSnapToolKind = (stMove, stRect, stEllipse, stArrow, stPen, stMarker, stMosaic, stText);
-  TSnapShapeKind = (skRect, skEllipse, skArrow, skPen, skMarker, skMosaic, skText);
+  TSnapToolKind = (stMove, stRect, stEllipse, stArrow, stPen, stMarker, stMosaic, stText, stLine);
+  TSnapShapeKind = (skRect, skEllipse, skArrow, skPen, skMarker, skMosaic, skText, skLine);
   TSnapSaveFormat = (sfPNG, sfJPEG, sfWebP);
   TSnapThemeOpt = (tmSystem, tmLight, tmDark);
   TSnapGifBackend = (gbAuto, gbDXGI, gbGDI);
@@ -73,6 +73,7 @@ type
     VideoBitrateKbps: Integer;
     VideoAudioEnabled: Boolean;
     VideoMaxSeconds: Integer;
+    PaintFEExe: string;
   end;
 
   TSnapHistoryItem = record
@@ -141,6 +142,7 @@ begin
     stMarker: Result := '荧光笔';
     stMosaic: Result := '马赛克';
     stText:   Result := '文字';
+    stLine:   Result := '直线';
   else
     Result := '';
   end;
@@ -157,6 +159,7 @@ begin
     stMarker: Result := 'Highlighter';
     stMosaic: Result := 'Mosaic';
     stText: Result := 'Text';
+    stLine: Result := 'Line';
   end;
 end;
 
@@ -220,6 +223,7 @@ begin
   Result.VideoBitrateKbps := 5000;
   Result.VideoAudioEnabled := True;
   Result.VideoMaxSeconds := 120;
+  Result.PaintFEExe := '';
 end;
 
 function SnapColor(R, G, B: Byte; A: Byte): TRasterColor;

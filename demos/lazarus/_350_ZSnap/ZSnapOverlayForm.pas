@@ -19,7 +19,7 @@ uses
   Z.Snap.GDIText, Z.Snap.UI;
 
 type
-  TSnapResultKind = (srNone, srCopy, srSave, srPin, srAnim, srVideo);
+  TSnapResultKind = (srNone, srCopy, srSave, srPin, srAnim, srVideo, srEdit);
 
   TZSnapOverlayForm = class(TForm)
     Surface: TImage;
@@ -48,17 +48,22 @@ type
     FW, FH: Integer;
     FSel: TRect;
     FHasSel: Boolean;
-    FDragMode: Integer;     // 0 none 1 new rect 2 move 3 resize 4 shape
+    FDragMode: Integer;     // 0 none 1 new rect 2 move 3 resize 4 draw 5 move shape 6 shape handle
     FHandle: Integer;
     FDragStart: TPoint;
     FSelStart: TRect;
+    FSelShape: Integer;
+    FShapeOrig: TSnapShape;
+    FShapeDragMoved: Boolean;
     FMouse: TPoint;
     FHoverCmd: Integer;
     FTool: TSnapToolKind;
     FColorIdx, FSizeIdx: Integer;
     FShapes: TSnapShapeArray;
     FShapeCount: Integer;
-    FRedo: TSnapShapeArray;
+    FUndoStack: array of TSnapShapeArray;
+    FUndoCount: Integer;
+    FRedoStack: array of TSnapShapeArray;
     FRedoCount: Integer;
     FCurShape: TSnapShape;
     FTextActive: Boolean;
@@ -76,8 +81,20 @@ type
     function LayoutHover: Integer;
     procedure ClearShapes;
     procedure PushShape(S: TSnapShape);
+    procedure PushUndoSnapshot;
+    procedure FreeSnapshot(var A: TSnapShapeArray);
+    function CloneShapes: TSnapShapeArray;
+    procedure RestoreShapes(const A: TSnapShapeArray);
     procedure UndoShape;
     procedure RedoShape;
+    procedure DeleteSelectedShape;
+    procedure ApplyStyleToSelection(ColorChange, SizeChange: Boolean);
+    function SelectedShape: TSnapShape;
+    function HitShapeControl(X, Y: Integer): Integer;
+    function HitShapeAt(X, Y: Integer): Integer;
+    procedure PaintShapeSelection(D: TDrawEngine);
+    procedure DragSelectedShape(X, Y: Integer);
+    procedure DragShapeControl(X, Y: Integer);
     procedure StartText(X, Y: Integer);
     procedure CommitText;
     procedure CancelTextEdit;
@@ -126,6 +143,7 @@ const
   CMD_PIN = 353;
   CMD_ANIM = 354;
   CMD_VIDEO = 355;
+  CMD_EDIT = 356;
   ColorTable: array[0..5] of Cardinal = (
     $FFE5484D, $FFF76B15, $FFFFD60A, $FF30A46C, $FF0090FF, $FFFFFFFF);
   SizeTable: array[0..2] of Double = (2.5, 4.5, 7.5);
@@ -139,6 +157,7 @@ begin
   FColorIdx := 0;
   FSizeIdx := 1;
   FHandle := -1;
+  FSelShape := -1;
   FHoverCmd := 0;
   ResultKind := srNone;
   ResultRaster := nil;
@@ -147,6 +166,7 @@ end;
 procedure TZSnapOverlayForm.FormDestroy(Sender: TObject);
 begin
   ClearShapes;
+  if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
   if FCurShape <> nil then FreeAndNil(FCurShape);
   if FPreview <> nil then FreeAndNil(FPreview);
   if FText <> nil then FreeAndNil(FText);
@@ -168,6 +188,8 @@ begin
   FDragMode := 0;
   FMouse := Types.Point(FW div 2, FH div 2);
   FTool := stMove;
+  FSelShape := -1;
+  if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
   SetBounds(FOrgX, FOrgY, FW, FH);
   KeyPreview := True;
 end;
@@ -197,6 +219,37 @@ begin
   if FSel.Bottom <= FSel.Top then FSel.Bottom := Min(FH, FSel.Top + 1);
 end;
 
+procedure TZSnapOverlayForm.FreeSnapshot(var A: TSnapShapeArray);
+var
+  I: Integer;
+begin
+  for I := 0 to High(A) do
+      A[I].Free;
+  SetLength(A, 0);
+end;
+
+function TZSnapOverlayForm.CloneShapes: TSnapShapeArray;
+var
+  I: Integer;
+begin
+  SetLength(Result, FShapeCount);
+  for I := 0 to FShapeCount - 1 do
+      Result[I] := FShapes[I].Clone;
+end;
+
+procedure TZSnapOverlayForm.RestoreShapes(const A: TSnapShapeArray);
+var
+  I: Integer;
+begin
+  for I := 0 to FShapeCount - 1 do
+      FShapes[I].Free;
+  SetLength(FShapes, Length(A));
+  FShapeCount := Length(A);
+  for I := 0 to High(A) do
+      FShapes[I] := A[I].Clone;
+  FSelShape := -1;
+end;
+
 procedure TZSnapOverlayForm.ClearShapes;
 var
   I: Integer;
@@ -205,43 +258,312 @@ begin
       FShapes[I].Free;
   FShapeCount := 0;
   SetLength(FShapes, 0);
+  for I := 0 to FUndoCount - 1 do
+      FreeSnapshot(FUndoStack[I]);
+  FUndoCount := 0;
+  SetLength(FUndoStack, 0);
   for I := 0 to FRedoCount - 1 do
-      FRedo[I].Free;
+      FreeSnapshot(FRedoStack[I]);
   FRedoCount := 0;
-  SetLength(FRedo, 0);
+  SetLength(FRedoStack, 0);
+  FSelShape := -1;
+  if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+end;
+
+procedure TZSnapOverlayForm.PushUndoSnapshot;
+var
+  I: Integer;
+const
+  C_UNDO_LIMIT = 50;
+begin
+  if FUndoCount >= C_UNDO_LIMIT then
+    begin
+      FreeSnapshot(FUndoStack[0]);
+      for I := 1 to FUndoCount - 1 do
+          FUndoStack[I - 1] := FUndoStack[I];
+      Dec(FUndoCount);
+      SetLength(FUndoStack, FUndoCount);
+    end;
+  SetLength(FUndoStack, FUndoCount + 1);
+  FUndoStack[FUndoCount] := CloneShapes;
+  Inc(FUndoCount);
+  for I := 0 to FRedoCount - 1 do
+      FreeSnapshot(FRedoStack[I]);
+  FRedoCount := 0;
+  SetLength(FRedoStack, 0);
 end;
 
 procedure TZSnapOverlayForm.PushShape(S: TSnapShape);
-var
-  I: Integer;
 begin
+  PushUndoSnapshot;
   SetLength(FShapes, FShapeCount + 1);
   FShapes[FShapeCount] := S;
   Inc(FShapeCount);
-  for I := 0 to FRedoCount - 1 do
-      FRedo[I].Free;
-  FRedoCount := 0;
-  SetLength(FRedo, 0);
+  FSelShape := -1;
 end;
 
 procedure TZSnapOverlayForm.UndoShape;
+var
+  S: TSnapShapeArray;
 begin
-  if FShapeCount <= 0 then Exit;
-  Dec(FShapeCount);
-  SetLength(FRedo, FRedoCount + 1);
-  FRedo[FRedoCount] := FShapes[FShapeCount];
+  if FUndoCount <= 0 then Exit;
+  Dec(FUndoCount);
+  S := FUndoStack[FUndoCount];
+  SetLength(FUndoStack, FUndoCount);
+  SetLength(FRedoStack, FRedoCount + 1);
+  FRedoStack[FRedoCount] := CloneShapes;
   Inc(FRedoCount);
-  SetLength(FShapes, FShapeCount);
+  RestoreShapes(S);
+  FreeSnapshot(S);
 end;
 
 procedure TZSnapOverlayForm.RedoShape;
+var
+  S: TSnapShapeArray;
 begin
   if FRedoCount <= 0 then Exit;
   Dec(FRedoCount);
-  SetLength(FShapes, FShapeCount + 1);
-  FShapes[FShapeCount] := FRedo[FRedoCount];
-  Inc(FShapeCount);
-  SetLength(FRedo, FRedoCount);
+  S := FRedoStack[FRedoCount];
+  SetLength(FRedoStack, FRedoCount);
+  SetLength(FUndoStack, FUndoCount + 1);
+  FUndoStack[FUndoCount] := CloneShapes;
+  Inc(FUndoCount);
+  RestoreShapes(S);
+  FreeSnapshot(S);
+end;
+
+function TZSnapOverlayForm.SelectedShape: TSnapShape;
+begin
+  Result := nil;
+  if (FSelShape >= 0) and (FSelShape < FShapeCount) then
+      Result := FShapes[FSelShape];
+end;
+
+procedure TZSnapOverlayForm.DeleteSelectedShape;
+var
+  I: Integer;
+begin
+  if (FSelShape < 0) or (FSelShape >= FShapeCount) then Exit;
+  PushUndoSnapshot;
+  FShapes[FSelShape].Free;
+  for I := FSelShape to FShapeCount - 2 do
+      FShapes[I] := FShapes[I + 1];
+  Dec(FShapeCount);
+  SetLength(FShapes, FShapeCount);
+  FSelShape := -1;
+  if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+end;
+
+procedure TZSnapOverlayForm.ApplyStyleToSelection(ColorChange, SizeChange: Boolean);
+var
+  S: TSnapShape;
+begin
+  S := SelectedShape;
+  if S = nil then Exit;
+  PushUndoSnapshot;
+  if ColorChange then
+      S.Stroke := CurrentColor;
+  if SizeChange then
+    begin
+      if S.Kind = skText then
+          S.FontPx := 15 + FSizeIdx * 4
+      else
+          S.StrokeW := CurrentStrokeW;
+    end;
+end;
+
+function TZSnapOverlayForm.HitShapeControl(X, Y: Integer): Integer;
+var
+  S: TSnapShape;
+  I, Cnt: Integer;
+  PX, PY: Double;
+begin
+  Result := -1;
+  S := SelectedShape;
+  if S = nil then Exit;
+  Cnt := SnapShapeControlCount(S);
+  for I := 0 to Cnt - 1 do
+    begin
+      SnapShapeControlPoint(S, FText, I, PX, PY);
+      if (Abs(X - (FSel.Left + PX)) <= 8) and (Abs(Y - (FSel.Top + PY)) <= 8) then
+          Exit(I);
+    end;
+end;
+
+function TZSnapOverlayForm.HitShapeAt(X, Y: Integer): Integer;
+var
+  I: Integer;
+  LX, LY: Double;
+begin
+  Result := -1;
+  LX := X - FSel.Left;
+  LY := Y - FSel.Top;
+  for I := FShapeCount - 1 downto 0 do
+      if SnapShapeHit(FShapes[I], FText, LX, LY, 5) then
+          Exit(I);
+end;
+
+procedure TZSnapOverlayForm.PaintShapeSelection(D: TDrawEngine);
+var
+  S: TSnapShape;
+  P: TZSPalette;
+  L, T, R, B, PX, PY: Double;
+  I, Cnt: Integer;
+begin
+  S := SelectedShape;
+  if S = nil then Exit;
+  P := ZSPalette(True);
+  SnapShapeBounds(S, FText, L, T, R, B);
+  L := L + FSel.Left; T := T + FSel.Top;
+  R := R + FSel.Left; B := B + FSel.Top;
+  if S.Kind in [skArrow, skLine, skMarker] then
+    begin
+      // endpoints only: P1 start, P2 end
+      for I := 0 to 1 do
+        begin
+          SnapShapeControlPoint(S, FText, I, PX, PY);
+          ZCircleFill(D, FSel.Left + PX, FSel.Top + PY, 5.5, DEColor(1, 1, 1, 1));
+          ZCircleStroke(D, FSel.Left + PX, FSel.Top + PY, 5.5, P.Accent, 2.0);
+        end;
+    end
+  else
+    begin
+      if (R - L >= 2) or (B - T >= 2) then
+          D.DrawBox(RectV2(L - 2, T - 2, R + 2, B + 2), ZColA(P.Accent, 0.95), 1.2);
+      Cnt := SnapShapeControlCount(S);
+      for I := 0 to Cnt - 1 do
+        begin
+          SnapShapeControlPoint(S, FText, I, PX, PY);
+          PX := FSel.Left + PX; PY := FSel.Top + PY;
+          ZFillRR(D, PX - 4.5, PY - 4.5, 9, 9, 2, DEColor(1, 1, 1, 1));
+          ZStrokeRR(D, PX - 4.5, PY - 4.5, 9, 9, 2, P.Accent, 1.5);
+        end;
+    end;
+end;
+
+procedure TZSnapOverlayForm.DragSelectedShape(X, Y: Integer);
+var
+  S: TSnapShape;
+  L, T, R, B, DX, DY, DW, DH: Double;
+  SW, SH, I: Integer;
+begin
+  S := SelectedShape;
+  if (S = nil) or (FShapeOrig = nil) then Exit;
+  DX := X - FDragStart.X;
+  DY := Y - FDragStart.Y;
+  if (not FShapeDragMoved) and (Abs(DX) < 0.01) and (Abs(DY) < 0.01) then Exit;
+  if not FShapeDragMoved then
+    begin
+      PushUndoSnapshot;
+      FShapeDragMoved := True;
+    end;
+  SnapShapeBounds(FShapeOrig, FText, L, T, R, B);
+  SW := FSel.Right - FSel.Left;
+  SH := FSel.Bottom - FSel.Top;
+  DW := R - L; DH := B - T;
+  DX := EnsureRange(DX, -L, SW - R);
+  DY := EnsureRange(DY, -T, SH - B);
+  if DW > SW then DX := 0;
+  if DH > SH then DY := 0;
+  S.AssignFrom(FShapeOrig);
+  S.X1 := FShapeOrig.X1 + DX;
+  S.Y1 := FShapeOrig.Y1 + DY;
+  S.X2 := FShapeOrig.X2 + DX;
+  S.Y2 := FShapeOrig.Y2 + DY;
+  for I := 0 to High(S.Points) do
+    begin
+      S.Points[I][0] := FShapeOrig.Points[I][0] + DX;
+      S.Points[I][1] := FShapeOrig.Points[I][1] + DY;
+    end;
+end;
+
+procedure TZSnapOverlayForm.DragShapeControl(X, Y: Integer);
+var
+  S: TSnapShape;
+  PX, PY, L, T, R, B, NL, NT, NR, NB: Double;
+  SW, SH, OW, OH, Ratio: Double;
+  I: Integer;
+begin
+  S := SelectedShape;
+  if (S = nil) or (FShapeOrig = nil) then Exit;
+  if not FShapeDragMoved then
+    begin
+      PushUndoSnapshot;
+      FShapeDragMoved := True;
+    end;
+  SW := FSel.Right - FSel.Left;
+  SH := FSel.Bottom - FSel.Top;
+  PX := EnsureRange(X - FSel.Left, 0, SW);
+  PY := EnsureRange(Y - FSel.Top, 0, SH);
+  S.AssignFrom(FShapeOrig);
+  if S.Kind in [skArrow, skLine, skMarker] then
+    begin
+      if FHandle = 0 then
+        begin S.X1 := PX; S.Y1 := PY; end
+      else
+        begin S.X2 := PX; S.Y2 := PY; end;
+      Exit;
+    end;
+  SnapShapeBounds(FShapeOrig, FText, L, T, R, B);
+  NL := L; NT := T; NR := R; NB := B;
+  case FHandle mod 8 of
+    0: begin NL := PX; NT := PY; end;
+    1: begin NT := PY; end;
+    2: begin NR := PX; NT := PY; end;
+    3: begin NR := PX; end;
+    4: begin NR := PX; NB := PY; end;
+    5: begin NB := PY; end;
+    6: begin NL := PX; NB := PY; end;
+    7: begin NL := PX; end;
+  end;
+  if S.Kind <> skText then
+    begin
+      if NR - NL < 4 then
+        begin
+          if (FHandle = 0) or (FHandle = 6) or (FHandle = 7) then NL := NR - 4 else NR := NL + 4;
+        end;
+      if NB - NT < 4 then
+        begin
+          if (FHandle = 0) or (FHandle = 1) or (FHandle = 2) then NT := NB - 4 else NB := NT + 4;
+        end;
+    end;
+  NL := EnsureRange(NL, 0, SW); NR := EnsureRange(NR, 0, SW);
+  NT := EnsureRange(NT, 0, SH); NB := EnsureRange(NB, 0, SH);
+  if NR < NL then begin Ratio := NL; NL := NR; NR := Ratio; end;
+  if NB < NT then begin Ratio := NT; NT := NB; NB := Ratio; end;
+  case S.Kind of
+    skRect, skEllipse, skMosaic:
+      begin
+        S.X1 := NL; S.Y1 := NT; S.X2 := NR; S.Y2 := NB;
+      end;
+    skPen:
+      begin
+        OW := R - L; OH := B - T;
+        if Length(S.Points) <> Length(FShapeOrig.Points) then
+            SetLength(S.Points, Length(FShapeOrig.Points));
+        for I := 0 to High(S.Points) do
+          begin
+            if OW > 0.01 then
+                S.Points[I][0] := NL + (FShapeOrig.Points[I][0] - L) * (NR - NL) / OW
+            else
+                S.Points[I][0] := NL;
+            if OH > 0.01 then
+                S.Points[I][1] := NT + (FShapeOrig.Points[I][1] - T) * (NB - NT) / OH
+            else
+                S.Points[I][1] := NT;
+          end;
+        S.X1 := NL; S.Y1 := NT; S.X2 := NR; S.Y2 := NB;
+      end;
+    skText:
+      begin
+        OH := B - T;
+        if OH < 1 then OH := 1;
+        Ratio := (NB - NT) / OH;
+        S.FontPx := EnsureRange(FShapeOrig.FontPx * Ratio, 8, 400);
+        S.X1 := NL; S.Y1 := NT;
+        S.X2 := S.X1; S.Y2 := S.Y1;
+      end;
+  end;
 end;
 
 function TZSnapOverlayForm.CurrentStrokeW: Double;
@@ -257,6 +579,11 @@ end;
 procedure TZSnapOverlayForm.ApplyTool(T: TSnapToolKind);
 begin
   if FTextActive then CommitText;
+  if T <> stMove then
+    begin
+      FSelShape := -1;
+      if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+    end;
   FTool := T;
   Self.Cursor := CursorForXY(FMouse.X, FMouse.Y);
   Surface.Cursor := Self.Cursor;
@@ -308,6 +635,22 @@ begin
   if not FHasSel then Exit(crCross);
   if FTool = stMove then
     begin
+      if SelectedShape <> nil then
+        begin
+          H := HitShapeControl(X, Y);
+          if H >= 0 then
+            begin
+              if FShapes[FSelShape].Kind in [skArrow, skLine, skMarker] then
+                  Exit(crCross);
+              case H mod 8 of
+                0, 4: Exit(crSizeNWSE);
+                2, 6: Exit(crSizeNESW);
+                1, 5: Exit(crSizeNS);
+                3, 7: Exit(crSizeWE);
+              end;
+            end;
+        end;
+      if HitShapeAt(X, Y) >= 0 then Exit(crSizeAll);
       H := HitHandle(X, Y);
       case H of
         0, 4: Exit(crSizeNWSE);
@@ -447,8 +790,9 @@ procedure TZSnapOverlayForm.InlineEditKeyDown(Sender: TObject; var Key: Word;
 begin
   if not FTextActive then
     begin
-      // hidden editor still owns the focus: route keys to the overlay handler
-      FormKeyDown(Sender, Key, Shift);
+      // KeyPreview already routes every key to FormKeyDown. Do not call it
+      // again here: LCL invokes both handlers and a repeated call would
+      // apply Undo/Redo twice for a single chord.
       Exit;
     end;
   if Key = VK_RETURN then
@@ -491,46 +835,33 @@ end;
 
 procedure TZSnapOverlayForm.BuildBar;
 const
-  BtnW = 34.0;
-  Gap = 4.0;
-  SepW = 9.0;
-  ColorW = 24.0;
-  SizeW = 26.0;
+  BtnW = 32.0;
+  Gap = 3.0;
+  SepW = 7.0;
+  ColorW = 22.0;
+  SizeW = 24.0;
+  AnimW = 66.0;
+  VideoW = 66.0;
+  CopyW = 82.0;
+  EditW = 76.0;
 var
-  Total, X, Y, SW, SH: Double;
+  Total, X, Y, SW, BX, BY: Double;
   I: Integer;
-  Tools: array[0..7] of TSnapToolKind;
-  Icons: array[0..7] of TZSIcon;
+  Tools: array[0..8] of TSnapToolKind;
+  Icons: array[0..8] of TZSIcon;
 begin
   FBarCount := 0;
   SW := FSel.Right - FSel.Left;
-  SH := FSel.Bottom - FSel.Top;
   Tools[0] := stMove; Tools[1] := stRect; Tools[2] := stEllipse; Tools[3] := stArrow;
   Tools[4] := stPen; Tools[5] := stMarker; Tools[6] := stMosaic; Tools[7] := stText;
+  Tools[8] := stLine;
   Icons[0] := icSelect; Icons[1] := icRect; Icons[2] := icEllipse; Icons[3] := icArrow;
   Icons[4] := icPen; Icons[5] := icMarker; Icons[6] := icMosaic; Icons[7] := icText;
+  Icons[8] := icLine;
 
-  Total := 8 + 8 * BtnW + 7 * Gap + SepW + Gap * 2 + 2 * BtnW + Gap +
-    SepW + Gap * 2 + 6 * ColorW + 5 * 2 + Gap + SepW + Gap * 2 + 3 * SizeW + 2 * 2 +
-    Gap + SepW + Gap * 2 + BtnW + Gap + 70 + Gap + 70 + Gap + 88 + Gap + BtnW + Gap + BtnW + 8;
-
-  X := FSel.Left + (SW - Total) * 0.5;
-  if X < 8 then X := 8;
-  if X + Total > FW - 8 then
-    begin
-      X := FW - Total - 8;
-      if X < 8 then X := 8;
-    end;
-  Y := FSel.Bottom + 12;
-  if Y + 44 > FH - 8 then
-      Y := FSel.Top - 44 - 12;
-  if Y < 8 then
-      Y := FSel.Bottom - 44 - 10;
-  if Y < 8 then Y := 8;
-  FBarRect := ZR(X, Y, Total, 44);
-  X := X + 8;
-  Y := Y + 5;
-  for I := 0 to 7 do
+  // First lay out in bar-local coordinates, then shift the whole bar into place.
+  X := 8; Y := 5;
+  for I := 0 to 8 do
     begin
       AddBar(CMD_TOOL_BASE + Ord(Tools[I]), X, Y, BtnW, BtnW, Icons[I],
         SnapToolCaption(Tools[I]));
@@ -563,15 +894,41 @@ begin
   X := X + SepW;
   AddBar(CMD_CANCEL, X, Y, BtnW, BtnW, icClose, '取消 Esc');
   X := X + BtnW + Gap;
-  AddBar(CMD_ANIM, X, Y - 1, 70, 36, icGif, '录制动图 GIF Ctrl+G');
-  X := X + 70 + Gap;
-  AddBar(CMD_VIDEO, X, Y - 1, 70, 36, icVideo, '录制视频 MP4/MKV Ctrl+Shift+G');
-  X := X + 70 + Gap;
-  AddBar(CMD_COPY, X, Y - 1, 88, 36, icCopy, '复制到剪贴板 Enter');
-  X := X + 88 + Gap;
+  AddBar(CMD_ANIM, X, Y - 1, AnimW, 36, icGif, '录制动图 GIF Ctrl+G');
+  X := X + AnimW + Gap;
+  AddBar(CMD_VIDEO, X, Y - 1, VideoW, 36, icVideo, '录制视频 MP4/MKV Ctrl+Shift+G');
+  X := X + VideoW + Gap;
+  AddBar(CMD_COPY, X, Y - 1, CopyW, 36, icCopy, '复制到剪贴板 Enter');
+  X := X + CopyW + Gap;
+  AddBar(CMD_EDIT, X, Y - 1, EditW, 36, icExternal, '用 PaintFE 深度编辑，完成后一键返回');
+  X := X + EditW + Gap;
   AddBar(CMD_SAVE, X, Y, BtnW, BtnW, icSave, '保存 Ctrl+S');
   X := X + BtnW + Gap;
   AddBar(CMD_PIN, X, Y, BtnW, BtnW, icPin, '固定到屏幕');
+  X := X + BtnW;
+  Total := X + 8;
+
+  BX := FSel.Left + (SW - Total) * 0.5;
+  if BX < 8 then BX := 8;
+  if BX + Total > FW - 8 then
+    begin
+      BX := FW - Total - 8;
+      if BX < 8 then BX := 8;
+    end;
+  BY := FSel.Bottom + 12;
+  if BY + 44 > FH - 8 then
+      BY := FSel.Top - 44 - 12;
+  if BY < 8 then
+      BY := FSel.Bottom - 44 - 10;
+  if BY < 8 then BY := 8;
+  FBarRect := ZR(BX, BY, Total, 44);
+  for I := 0 to FBarCount - 1 do
+    begin
+      FBar[I].R.Left := FBar[I].R.Left + BX;
+      FBar[I].R.Top := FBar[I].R.Top + BY;
+      FBar[I].R.Right := FBar[I].R.Right + BX;
+      FBar[I].R.Bottom := FBar[I].R.Bottom + BY;
+    end;
 end;
 
 function TZSnapOverlayForm.LayoutHover: Integer;
@@ -622,25 +979,30 @@ begin
       // selection border
       D.DrawBox(RectV2(R.Left, R.Top, R.Right, R.Bottom), ZColA(P.Accent, 1), 2.0);
 
-      // handles (move tool only)
+      // handles (move tool only): selected annotation controls take priority
       if (FTool = stMove) and (FDragMode <> 4) then
         begin
-          for I := 0 to 7 do
-            begin
-              case I of
-                0: begin PX := R.Left; PY := R.Top; end;
-                1: begin PX := (R.Left + R.Right) / 2; PY := R.Top; end;
-                2: begin PX := R.Right; PY := R.Top; end;
-                3: begin PX := R.Right; PY := (R.Top + R.Bottom) / 2; end;
-                4: begin PX := R.Right; PY := R.Bottom; end;
-                5: begin PX := (R.Left + R.Right) / 2; PY := R.Bottom; end;
-                6: begin PX := R.Left; PY := R.Bottom; end;
-              else
-                begin PX := R.Left; PY := (R.Top + R.Bottom) / 2; end;
+          if SelectedShape <> nil then
+              PaintShapeSelection(D)
+          else
+          begin
+            for I := 0 to 7 do
+              begin
+                case I of
+                  0: begin PX := R.Left; PY := R.Top; end;
+                  1: begin PX := (R.Left + R.Right) / 2; PY := R.Top; end;
+                  2: begin PX := R.Right; PY := R.Top; end;
+                  3: begin PX := R.Right; PY := (R.Top + R.Bottom) / 2; end;
+                  4: begin PX := R.Right; PY := R.Bottom; end;
+                  5: begin PX := (R.Left + R.Right) / 2; PY := R.Bottom; end;
+                  6: begin PX := R.Left; PY := R.Bottom; end;
+                else
+                  begin PX := R.Left; PY := (R.Top + R.Bottom) / 2; end;
+                end;
+                ZFillRR(D, PX - 4.5, PY - 4.5, 9, 9, 2, DEColor(1, 1, 1, 1));
+                ZStrokeRR(D, PX - 4.5, PY - 4.5, 9, 9, 2, P.Accent, 1.5);
               end;
-              ZFillRR(D, PX - 4.5, PY - 4.5, 9, 9, 2, DEColor(1, 1, 1, 1));
-              ZStrokeRR(D, PX - 4.5, PY - 4.5, 9, 9, 2, P.Accent, 1.5);
-            end;
+          end;
         end;
 
       PaintBadge(D);
@@ -775,7 +1137,7 @@ begin
       R := FBar[I].R;
       Hover := (FHoverCmd = Cmd) and ZHit(R, FMouse.X, FMouse.Y);
       Active := False;
-      if (Cmd >= CMD_TOOL_BASE) and (Cmd < CMD_TOOL_BASE + 8) then
+      if (Cmd >= CMD_TOOL_BASE) and (Cmd < CMD_TOOL_BASE + 9) then
           Active := Ord(FTool) = Cmd - CMD_TOOL_BASE;
       if (Cmd >= CMD_COLOR_BASE) and (Cmd < CMD_COLOR_BASE + 6) then
           Active := FColorIdx = Cmd - CMD_COLOR_BASE;
@@ -805,6 +1167,18 @@ begin
             DEColor(1, 1, 1, 1));
           Continue;
         end;
+      if Cmd = CMD_EDIT then
+        begin
+          // external PaintFE deep-edit pill: violet to separate it from capture actions
+          Col := ZHex('#6E56CF');
+          if Hover then Col := ZHex('#846FDD');
+          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col);
+          ZDrawIcon(D, icExternal, R.Left + 17, (R.Top + R.Bottom) / 2, 15,
+            DEColor(1, 1, 1, 1), 1.7);
+          ZTextL(D, FText, '编辑', 12.5, R.Left + 29, (R.Top + R.Bottom) / 2 - 8.5,
+            DEColor(1, 1, 1, 1));
+          Continue;
+        end;
       if Cmd = CMD_COPY then
         begin
           // primary action pill
@@ -826,7 +1200,7 @@ begin
       CX := (R.Left + R.Right) / 2;
       CY := (R.Top + R.Bottom) / 2;
 
-      if (Cmd >= CMD_TOOL_BASE) and (Cmd < CMD_TOOL_BASE + 8) then
+      if (Cmd >= CMD_TOOL_BASE) and (Cmd < CMD_TOOL_BASE + 9) then
         begin
           Col := DEColor(1, 1, 1, 0.88);
           if Active then Col := P.Accent;
@@ -834,7 +1208,7 @@ begin
         end
       else if (Cmd = CMD_UNDO) then
         begin
-          if FShapeCount > 0 then Col := DEColor(1, 1, 1, 0.88)
+          if FUndoCount > 0 then Col := DEColor(1, 1, 1, 0.88)
           else Col := DEColor(1, 1, 1, 0.28);
           ZDrawIcon(D, icUndo, CX, CY, 18, Col, 1.8);
         end
@@ -935,7 +1309,7 @@ begin
       Cmd := LayoutHover;
       if Cmd > 0 then
         begin
-          if (Cmd >= CMD_TOOL_BASE) and (Cmd < CMD_TOOL_BASE + 8) then
+          if (Cmd >= CMD_TOOL_BASE) and (Cmd < CMD_TOOL_BASE + 9) then
             begin
               ApplyTool(TSnapToolKind(Cmd - CMD_TOOL_BASE));
               Exit;
@@ -943,12 +1317,14 @@ begin
           if (Cmd >= CMD_COLOR_BASE) and (Cmd < CMD_COLOR_BASE + 6) then
             begin
               FColorIdx := Cmd - CMD_COLOR_BASE;
+              ApplyStyleToSelection(True, False);
               Repaint;
               Exit;
             end;
           if (Cmd >= CMD_SIZE_BASE) and (Cmd < CMD_SIZE_BASE + 3) then
             begin
               FSizeIdx := Cmd - CMD_SIZE_BASE;
+              ApplyStyleToSelection(False, True);
               Repaint;
               Exit;
             end;
@@ -959,6 +1335,7 @@ begin
             CMD_COPY: begin FinishOverlay(srCopy); Exit; end;
             CMD_ANIM: begin FinishOverlay(srAnim); Exit; end;
             CMD_VIDEO: begin FinishOverlay(srVideo); Exit; end;
+            CMD_EDIT: begin FinishOverlay(srEdit); Exit; end;
             CMD_SAVE: begin FinishOverlay(srSave); Exit; end;
             CMD_PIN: begin FinishOverlay(srPin); Exit; end;
           end;
@@ -984,6 +1361,39 @@ begin
 
   if FTool = stMove then
     begin
+      // 1. control handles of the selected annotation
+      if SelectedShape <> nil then
+        begin
+          H := HitShapeControl(X, Y);
+          if H >= 0 then
+            begin
+              FDragMode := 6;
+              FHandle := H;
+              FDragStart := Types.Point(X, Y);
+              FShapeDragMoved := False;
+              if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+              FShapeOrig := FShapes[FSelShape].Clone;
+              Exit;
+            end;
+        end;
+      // 2. pick an annotation (topmost first) to move/edit
+      I := HitShapeAt(X, Y);
+      if I >= 0 then
+        begin
+          FSelShape := I;
+          FDragMode := 5;
+          FDragStart := Types.Point(X, Y);
+          FShapeDragMoved := False;
+          if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+          FShapeOrig := FShapes[I].Clone;
+          Repaint;
+          Exit;
+        end;
+      if FSelShape >= 0 then
+        begin
+          FSelShape := -1;
+          if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+        end;
       H := HitHandle(X, Y);
       if H >= 0 then
         begin
@@ -1028,6 +1438,7 @@ begin
     stRect: S := TSnapShape.Create(skRect);
     stEllipse: S := TSnapShape.Create(skEllipse);
     stArrow: S := TSnapShape.Create(skArrow);
+    stLine: S := TSnapShape.Create(skLine);
     stPen: S := TSnapShape.Create(skPen);
     stMarker: S := TSnapShape.Create(skMarker);
     stMosaic: S := TSnapShape.Create(skMosaic);
@@ -1140,6 +1551,16 @@ begin
             end;
           Repaint;
         end;
+    5:
+      begin
+        DragSelectedShape(X, Y);
+        Repaint;
+      end;
+    6:
+      begin
+        DragShapeControl(X, Y);
+        Repaint;
+      end;
   end;
 end;
 
@@ -1177,6 +1598,13 @@ begin
       begin
         FDragMode := 0;
         ClampSelection;
+        Repaint;
+      end;
+    5, 6:
+      begin
+        FDragMode := 0;
+        FShapeDragMoved := False;
+        if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
         Repaint;
       end;
     4:
@@ -1252,11 +1680,26 @@ begin
   case Key of
     VK_ESCAPE:
       begin
-        if FTool <> stMove then
+        if FSelShape >= 0 then
+          begin
+            FSelShape := -1;
+            if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+            Repaint;
+          end
+        else if FTool <> stMove then
             ApplyTool(stMove)
         else
             CancelOverlay;
         Key := 0;
+      end;
+    VK_DELETE, VK_BACK:
+      begin
+        if FSelShape >= 0 then
+          begin
+            DeleteSelectedShape;
+            Repaint;
+            Key := 0;
+          end;
       end;
     VK_RETURN:
       begin
@@ -1302,6 +1745,12 @@ begin
               if ssShift in Shift then FinishOverlay(srVideo)
               else FinishOverlay(srAnim);
             end;
+          Key := 0;
+        end;
+    VK_E:
+      if ssCtrl in Shift then
+        begin
+          if FHasSel then FinishOverlay(srEdit);
           Key := 0;
         end;
   end;

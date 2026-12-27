@@ -34,7 +34,7 @@ type
     icClose, icMinus, icFolder, icCopy, icSave, icPin, icTrash, icUndo, icRedo,
     icSelect, icRect, icEllipse, icArrow, icPen, icMarker, icMosaic, icText,
     icPlus, icMinusSmall, icCheck, icChevronLeft, icChevronRight, icEye,
-    icSpark, icBrush, icClock, icGif, icVideo);
+    icSpark, icBrush, icClock, icGif, icVideo, icLine, icExternal);
 
 function ZSPalette(Dark: Boolean): TZSPalette;
 function ZHex(const HexRGB: string; A: Single = 1.0): TDEColor;
@@ -623,6 +623,20 @@ begin
         OBx(3, 6.5, 12, 11);
         Poly([15.5, 10, 21, 6.5, 21, 17.5, 15.5, 14]);
         FillCir(9, 12, 2.2);
+      end;
+    icLine:
+      begin
+        // diagonal stroke with round endpoint dots
+        Ln(5.5, 18.5, 18.5, 5.5);
+        FillCir(5.5, 18.5, 2.2);
+        FillCir(18.5, 5.5, 2.2);
+      end;
+    icExternal:
+      begin
+        // open in external editor: window frame with outward arrow
+        Poly([11, 4.5, 4.5, 4.5, 4.5, 19.5, 19.5, 19.5, 19.5, 13], False);
+        Ln(11.5, 12.5, 20, 4);
+        Ln(14.4, 4, 20, 4); Ln(20, 4, 20, 9.6);
       end;
   end;
 end;

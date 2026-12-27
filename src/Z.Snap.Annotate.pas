@@ -31,6 +31,13 @@ procedure SnapDrawShapes(D: TDrawEngine; Shot: TMRaster; OffsetX, OffsetY: Integ
 function SnapFlatten(Shot: TMRaster; const SelX, SelY, SelW, SelH: Integer;
   const Shapes: TSnapShapeArray; Count: Integer; Txt: TGDITextRenderer): TMRaster;
 function SnapTextExtent(Txt: TGDITextRenderer; const S: string; Px: Double): Integer;
+procedure SnapShapeBounds(S: TSnapShape; Txt: TGDITextRenderer;
+  out L, T, R, B: Double);
+function SnapShapeHit(S: TSnapShape; Txt: TGDITextRenderer;
+  PX, PY, Tol: Double): Boolean;
+function SnapShapeControlCount(S: TSnapShape): Integer;
+procedure SnapShapeControlPoint(S: TSnapShape; Txt: TGDITextRenderer; Index: Integer;
+  out PX, PY: Double);
 
 implementation
 
@@ -50,6 +57,150 @@ begin
   if Txt = nil then Exit;
   if Txt.Measure(S, Px, W, InkH, InkTop) then
       Result := Ceil(W);
+end;
+
+procedure SnapShapeBounds(S: TSnapShape; Txt: TGDITextRenderer;
+  out L, T, R, B: Double);
+var
+  I: Integer;
+  W: Double;
+begin
+  L := 0; T := 0; R := 0; B := 0;
+  if S = nil then Exit;
+  case S.Kind of
+    skArrow, skLine, skMarker:
+      begin
+        L := Min(S.X1, S.X2);
+        T := Min(S.Y1, S.Y2);
+        R := Max(S.X1, S.X2);
+        B := Max(S.Y1, S.Y2);
+      end;
+    skPen:
+      begin
+        if Length(S.Points) = 0 then
+          begin
+            L := S.X1; T := S.Y1; R := S.X2; B := S.Y2;
+          end
+        else
+          begin
+            L := S.Points[0][0]; T := S.Points[0][1];
+            R := L; B := T;
+            for I := 1 to High(S.Points) do
+              begin
+                L := Min(L, S.Points[I][0]); T := Min(T, S.Points[I][1]);
+                R := Max(R, S.Points[I][0]); B := Max(B, S.Points[I][1]);
+              end;
+          end;
+      end;
+    skText:
+      begin
+        W := Max(SnapTextExtent(Txt, S.Text, S.FontPx), 8);
+        L := S.X1; T := S.Y1;
+        R := S.X1 + W;
+        B := S.Y1 + Max(S.FontPx * 1.3, 10);
+      end;
+  else
+    begin
+      L := S.X1; T := S.Y1; R := S.X2; B := S.Y2;
+      SnapNormalizeRect(L, T, R, B);
+    end;
+  end;
+end;
+
+function DistToSeg(PX, PY, X1, Y1, X2, Y2: Double): Double;
+var
+  DX, DY, L2, T: Double;
+begin
+  DX := X2 - X1; DY := Y2 - Y1;
+  L2 := DX * DX + DY * DY;
+  if L2 <= 0.0001 then
+      Exit(Hypot(PX - X1, PY - Y1));
+  T := ((PX - X1) * DX + (PY - Y1) * DY) / L2;
+  T := EnsureRange(T, 0.0, 1.0);
+  Result := Hypot(PX - (X1 + T * DX), PY - (Y1 + T * DY));
+end;
+
+function SnapShapeHit(S: TSnapShape; Txt: TGDITextRenderer;
+  PX, PY, Tol: Double): Boolean;
+var
+  L, T, R, B, Pad, A, Bv, C, D, EX, EY: Double;
+  I: Integer;
+begin
+  Result := False;
+  if S = nil then Exit;
+  SnapShapeBounds(S, Txt, L, T, R, B);
+  Pad := Tol + Max(2.0, S.StrokeW);
+  if (PX < L - Pad) or (PX > R + Pad) or (PY < T - Pad) or (PY > B + Pad) then Exit;
+  case S.Kind of
+    skArrow, skLine:
+      Result := DistToSeg(PX, PY, S.X1, S.Y1, S.X2, S.Y2) <= Max(Tol, S.StrokeW * 0.5 + 4);
+    skMarker:
+      Result := DistToSeg(PX, PY, S.X1, S.Y1, S.X2, S.Y2) <= Max(Tol, S.StrokeW * 2 + 2);
+    skPen:
+      begin
+        for I := 1 to High(S.Points) do
+          if DistToSeg(PX, PY, S.Points[I - 1][0], S.Points[I - 1][1],
+            S.Points[I][0], S.Points[I][1]) <= Max(Tol, S.StrokeW * 0.5 + 2) then
+              Exit(True);
+        if Length(S.Points) = 1 then
+            Result := Hypot(PX - S.Points[0][0], PY - S.Points[0][1]) <= Max(Tol, S.StrokeW);
+      end;
+    skEllipse:
+      begin
+        // accept clicks inside the ellipse and near its outline
+        if (R - L < 1) or (B - T < 1) then Exit;
+        A := (R - L) * 0.5; Bv := (B - T) * 0.5;
+        EX := (PX - (L + R) * 0.5) / (A + Pad);
+        EY := (PY - (T + B) * 0.5) / (Bv + Pad);
+        C := EX * EX + EY * EY;
+        Result := (C <= 1.0) or
+          (Abs(Sqrt((PX - (L + R) * 0.5) * (PX - (L + R) * 0.5) / (A * A) +
+           (PY - (T + B) * 0.5) * (PY - (T + B) * 0.5) / (Bv * Bv)) - 1.0) * Min(A, Bv) <= Pad);
+      end;
+  else
+    Result := (PX >= L - Pad) and (PX <= R + Pad) and
+      (PY >= T - Pad) and (PY <= B + Pad);
+  end;
+end;
+
+function SnapShapeControlCount(S: TSnapShape): Integer;
+begin
+  if S = nil then Exit(0);
+  case S.Kind of
+    skArrow, skLine, skMarker: Result := 2;
+  else
+    Result := 8;
+  end;
+end;
+
+procedure SnapShapeControlPoint(S: TSnapShape; Txt: TGDITextRenderer; Index: Integer;
+  out PX, PY: Double);
+var
+  L, T, R, B: Double;
+begin
+  PX := 0; PY := 0;
+  if S = nil then Exit;
+  case S.Kind of
+    skArrow, skLine, skMarker:
+      begin
+        if Index = 0 then begin PX := S.X1; PY := S.Y1; end
+        else begin PX := S.X2; PY := S.Y2; end;
+      end;
+  else
+    begin
+      SnapShapeBounds(S, Txt, L, T, R, B);
+      case Index mod 8 of
+        0: begin PX := L; PY := T; end;
+        1: begin PX := (L + R) * 0.5; PY := T; end;
+        2: begin PX := R; PY := T; end;
+        3: begin PX := R; PY := (T + B) * 0.5; end;
+        4: begin PX := R; PY := B; end;
+        5: begin PX := (L + R) * 0.5; PY := B; end;
+        6: begin PX := L; PY := B; end;
+        7: begin PX := L; PY := (T + B) * 0.5; end;
+      end;
+    end;
+  end;
 end;
 
 procedure SnapMosaicBlock(Shot: TMRaster; OffsetX, OffsetY, BX, BY, BlockSize: Integer;
@@ -147,6 +298,20 @@ begin
         SetLength(Poly, 3);
         Poly[0] := P1; Poly[1] := P2; Poly[2] := P3;
         D.FillPolygon(Poly, Col);
+      end;
+    skLine:
+      begin
+        X1 := DestX + S.X1; Y1 := DestY + S.Y1;
+        X2 := DestX + S.X2; Y2 := DestY + S.Y2;
+        if Hypot(X2 - X1, Y2 - Y1) < 2 then Exit;
+        D.DrawLine(vec2(X1, Y1), vec2(X2, Y2), DEColor(S.Stroke), Max(1, S.StrokeW));
+        if S.StrokeW >= 2.0 then
+          begin
+            D.FillEllipse(RectV2(X1 - S.StrokeW * 0.5, Y1 - S.StrokeW * 0.5,
+              X1 + S.StrokeW * 0.5, Y1 + S.StrokeW * 0.5), DEColor(S.Stroke));
+            D.FillEllipse(RectV2(X2 - S.StrokeW * 0.5, Y2 - S.StrokeW * 0.5,
+              X2 + S.StrokeW * 0.5, Y2 + S.StrokeW * 0.5), DEColor(S.Stroke));
+          end;
       end;
     skPen:
       begin

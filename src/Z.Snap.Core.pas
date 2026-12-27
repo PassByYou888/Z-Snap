@@ -48,6 +48,8 @@ function SnapHistoryAdd(R: TMRaster; const Source: string;
 procedure SnapHistoryDelete(const Id: string);
 procedure SnapHistoryClear;
 function SnapHistoryLoad(const Item: TSnapHistoryItem): TMRaster;
+function SnapHistoryReplace(const Id: string; R: TMRaster;
+  out Item: TSnapHistoryItem): Boolean;
 function SnapThumb(R: TMRaster; MaxW, MaxH: Integer): TMRaster;
 procedure SnapOpenFolder(const Dir: string);
 procedure SnapEnsureDir(const Dir: string);
@@ -258,6 +260,7 @@ begin
           if K = 'VideoBitrateKbps' then Result.VideoBitrateKbps := EnsureRange(StrToIntDef(V, 5000), 500, 40000);
           if K = 'VideoAudioEnabled' then Result.VideoAudioEnabled := V = '1';
           if K = 'VideoMaxSeconds' then Result.VideoMaxSeconds := EnsureRange(StrToIntDef(V, 120), 1, 3600);
+          if K = 'PaintFEExe' then Result.PaintFEExe := V;
           if K = 'ThemeOpt' then
             begin
               if V = 'light' then Result.ThemeOpt := tmLight
@@ -306,6 +309,7 @@ begin
     L.Add('VideoBitrateKbps=' + IntToStr(EnsureRange(S.VideoBitrateKbps, 500, 40000)));
     L.Add('VideoAudioEnabled=' + Bool01(S.VideoAudioEnabled));
     L.Add('VideoMaxSeconds=' + IntToStr(EnsureRange(S.VideoMaxSeconds, 1, 3600)));
+    L.Add('PaintFEExe=' + S.PaintFEExe);
     case S.ThemeOpt of
       tmLight: L.Add('ThemeOpt=light');
       tmDark: L.Add('ThemeOpt=dark');
@@ -760,6 +764,46 @@ begin
       end;
     SaveHistoryIndex(Items);
     Result := True;
+  finally
+    LeaveCriticalSection(HistoryLock);
+  end;
+end;
+
+function SnapHistoryReplace(const Id: string; R: TMRaster;
+  out Item: TSnapHistoryItem): Boolean;
+var
+  Items: TSnapHistoryArray;
+  I: Integer;
+  TmpPath: string;
+begin
+  Result := False;
+  Item.Id := ''; Item.FileName := ''; Item.FullPath := ''; Item.Created := '';
+  Item.Width := 0; Item.Height := 0; Item.Source := ''; Item.Bytes := 0;
+  if (R = nil) or (R.Width <= 0) or (R.Height <= 0) or (Id = '') then Exit;
+  EnsureHistoryLock;
+  EnterCriticalSection(HistoryLock);
+  try
+    Items := SnapHistoryListUnlocked;
+    for I := 0 to High(Items) do
+      if Items[I].Id = Id then
+        begin
+          TmpPath := Items[I].FullPath + '.edit.tmp';
+          if not SnapSaveRaster(R, TmpPath, sfPNG, 100) then Exit;
+          if FileExists(Items[I].FullPath) then DeleteFile(Items[I].FullPath);
+          if not RenameFile(TmpPath, Items[I].FullPath) then
+            begin
+              DeleteFile(TmpPath);
+              Exit;
+            end;
+          Items[I].Width := R.Width;
+          Items[I].Height := R.Height;
+          Items[I].Bytes := FileSizeOf(Items[I].FullPath);
+          Items[I].Created := FormatDateTime('yyyy-mm-dd hh:nn:ss', Now);
+          SaveHistoryIndex(Items);
+          Item := Items[I];
+          Result := True;
+          Exit;
+        end;
   finally
     LeaveCriticalSection(HistoryLock);
   end;
