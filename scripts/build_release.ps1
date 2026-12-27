@@ -93,3 +93,4 @@ if (Test-Path -LiteralPath $setup) {
 Set-Content -LiteralPath (Join-Path $rel 'SHA256SUMS.txt') -Value $sums -Encoding ASCII
 Write-Host "[release] $zip"
 $sums | ForEach-Object { Write-Host "[sha256] $_" }
+
