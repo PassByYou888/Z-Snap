@@ -19,6 +19,7 @@ uses
   Interfaces, Forms, SysUtils, Classes, Math,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.Snap.Types, Z.Snap.Core, Z.Snap.MCP,
   ZSnapMainForm, ZSnapOverlayForm, ZSnapPinForm, ZSnapVideoEditForm;
+{$R *.res}
 
 function ParamValue(const Key: string): string;
 var
