@@ -136,6 +136,8 @@ begin
     end;
 
   SnapEnableDPIAwareness;
+  if not ZSnapSingleInstanceCheck then
+    Exit;
   RequireDerivedFormResource := True;
   Application.Scaled := True;
   Application.Initialize;

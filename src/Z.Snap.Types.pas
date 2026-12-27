@@ -16,11 +16,11 @@ uses
   Z.Core, Z.Geometry2D, Z.MemoryRaster;
 
 const
-  C_ZSnap_VERSION = '1.1.0';
+  C_ZSnap_VERSION = '1.1.1';
   C_ZSnap_APP = 'Z-Snap';
   C_ZSnap_MCP_SERVER = 'zsnap-mcp';
   C_ZSnap_MCP_PROTOCOL = '2025-06-18';
-  C_ZSnap_MCP_VERSION = '1.1.0';
+  C_ZSnap_MCP_VERSION = '1.1.1';
   C_ZSnap_MCP_HTTP_PORT = 19893;
   C_ZSnap_MCP_HTTP_PATH = '/mcp';
   C_ZSnap_HOTKEY_DEFAULT_INDEX = 0;

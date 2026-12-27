@@ -120,6 +120,8 @@ type
     FMCPServer: TZSnapMCPHttpServer;
     FMCPRunning: Boolean;
     FMCPError: string;
+    FSingleTimer: TTimer;
+    procedure InstanceTimerTimer(Sender: TObject);
     procedure AddHot(Cmd: Integer; X, Y, W, H: Double);
     procedure AddHotR(Cmd: Integer; const R: TRectF);
     function HitTest(X, Y: Integer): Integer;
@@ -175,6 +177,11 @@ var
   GMCPCapEvent: THandle = 0;
   GMCPCapResult: TMRaster = nil;
 
+{ Single-instance guard for GUI mode. Returns True when this process is the
+  primary instance. If another GUI instance already owns the per-session
+  mutex, signals its activation event and returns False so the caller exits. }
+function ZSnapSingleInstanceCheck: Boolean;
+
 implementation
 
 {$R *.lfm}
@@ -197,6 +204,34 @@ const
   GifFpsTable: array[0..3] of Integer = (8,12,15,20);
   GifColorTable: array[0..2] of Integer = (64,128,256);
   GifBackendCaps: array[0..2] of string = ('自动', 'DXGI 桌面复制', 'GDI 兼容');
+  C_INSTANCE_MUTEX_NAME = 'Local\Z-Snap.SingleInstance.7C4E2D51-9B3A-4F0E-9E4D-5A1C2B7D6E30';
+  C_INSTANCE_EVENT_NAME = 'Local\Z-Snap.Activate.7C4E2D51-9B3A-4F0E-9E4D-5A1C2B7D6E30';
+
+var
+  GInstanceMutex: THandle = 0;
+  GInstanceEvent: THandle = 0;
+
+function ZSnapSingleInstanceCheck: Boolean;
+var
+  H: THandle;
+begin
+  GInstanceMutex := CreateMutexW(nil, False, PWideChar(WideString(C_INSTANCE_MUTEX_NAME)));
+  if (GInstanceMutex <> 0) and (GetLastError = ERROR_ALREADY_EXISTS) then
+    begin
+      H := OpenEventW(EVENT_MODIFY_STATE, False, PWideChar(WideString(C_INSTANCE_EVENT_NAME)));
+      if H <> 0 then
+        begin
+          SetEvent(H);
+          CloseHandle(H);
+        end;
+      CloseHandle(GInstanceMutex);
+      GInstanceMutex := 0;
+      Result := False;
+      Exit;
+    end;
+  GInstanceEvent := CreateEventW(nil, False, False, PWideChar(WideString(C_INSTANCE_EVENT_NAME)));
+  Result := True;
+end;
 
 function IfThenStr(B: Boolean; const AT, AF: string): string;
 begin
@@ -291,6 +326,7 @@ begin
   FMCPError := '';
   FMCPCore := nil;
   FMCPServer := nil;
+  FSingleTimer := nil;
 
   FText := TGDITextRenderer.Create('Microsoft YaHei UI');
   FPresenter := TDrawEngineLCLImage.Create(Surface);
@@ -312,10 +348,29 @@ begin
   RegisterSnapHotkey;
   StartMCP;
   GSnapMainHwnd := Handle;
+  FSingleTimer := TTimer.Create(Self);
+  FSingleTimer.Interval := 200;
+  FSingleTimer.OnTimer := InstanceTimerTimer;
+  FSingleTimer.Enabled := True;
 end;
 
 procedure TZSnapMainForm.FormDestroy(Sender: TObject);
 begin
+  if FSingleTimer <> nil then
+    begin
+      FSingleTimer.Enabled := False;
+      FreeAndNil(FSingleTimer);
+    end;
+  if GInstanceEvent <> 0 then
+    begin
+      CloseHandle(GInstanceEvent);
+      GInstanceEvent := 0;
+    end;
+  if GInstanceMutex <> 0 then
+    begin
+      CloseHandle(GInstanceMutex);
+      GInstanceMutex := 0;
+    end;
   UnregisterHotKey(Handle, 1);
   GSnapMainHwnd := 0;
   StopMCP;
@@ -334,6 +389,18 @@ begin
     DwmSetWindowAttribute(Handle, 33, @Pref, SizeOf(Pref));
   except
   end;
+  Repaint;
+end;
+
+procedure TZSnapMainForm.InstanceTimerTimer(Sender: TObject);
+begin
+  if (GInstanceEvent = 0) or (WaitForSingleObject(GInstanceEvent, 0) <> WAIT_OBJECT_0) then
+    Exit;
+  if not Visible then Show;
+  if WindowState = wsMinimized then WindowState := wsNormal;
+  Application.Restore;
+  BringWindowToTop(Handle);
+  SetForegroundWindow(Handle);
   Repaint;
 end;
 
