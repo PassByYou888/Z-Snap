@@ -1,7 +1,8 @@
 ; Z-Snap 1.1.0 Inno Setup 6 安装脚本
-; 用法：先用 lazbuild 构建 demos\lazarus\Binary\ 下的产物，再执行
+; 用法：先用 pmmake 或 lazbuild 构建 demos\lazarus\Binary\ 下的产物，再执行
 ;   iscc installer\zsnap.iss
 ; 输出：release\ZSnap-Setup-1.1.0.exe
+; 简体中文语言文件 ChineseSimplified.isl 取自 Inno Setup 官方 issrc 仓库并随仓库提交。
 
 #define MyAppName "Z-Snap"
 #define MyAppDisplayName "Z-Snap 截图"
@@ -43,7 +44,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=yes
 
 [Languages]
-Name: "chinese"; MessagesFile: "compiler:Default.isl"
+Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
