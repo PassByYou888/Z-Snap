@@ -13,6 +13,7 @@ uses
   Windows, SysUtils, Classes, Math,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.Snap.Types, Z.Snap.Core, Z.Snap.MCP, Z.Snap.Anim,
   Z.Snap.Video, Z.Snap.VideoEdit;
+{$R *.res}
 
 type
   TSnapCliProgress = class
@@ -555,6 +556,8 @@ begin
     end;
   if (FindArg('--capture') > 0) or (FindArg('--capture-rect') > 0) then
     begin
+      RequireDerivedFormResource := True;
+      Application.Scaled := True;
       RunCapture;
       Exit;
     end;
