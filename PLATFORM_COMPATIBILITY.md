@@ -6,7 +6,7 @@
 - 平台：Windows 10；架构：x64；状态：目标支持；说明：仅使用 Windows 10 起可用的稳定 API（GDI+、RegisterHotKey、PrintWindow 仅测试脚本使用）
 - 平台：Windows 7 / 8；架构：x64；状态：不承诺；说明：未测试；部分 API 与 DPI 行为可能不同
 - 平台：Windows ARM64；架构：arm64；状态：未测试；说明：需 FPC 交叉编译与 LCL arm64 支持，理论可行
-- 平台：macOS / Linux / LoongArch；架构：—；状态：不支持；说明：1.0.0 仅提供 Windows 实现；渲染层 Z 系跨平台，但抓屏、热键、悬浮层与剪贴板均为 Win32 实现
+- 平台：macOS / Linux / LoongArch；架构：—；状态：不支持；说明：1.1.0 仅提供 Windows 实现；渲染层 Z 系跨平台，但抓屏、热键、悬浮层、DXGI 桌面复制与剪贴板均为 Win32 实现
 - 平台：Delphi；架构：—；状态：未测试；说明：源码为 Object Pascal，使用了 Lazarus/FPC 条件编译；仅承诺 FPC 3.2.2 构建
 
 
@@ -19,6 +19,7 @@
 ## 3. 功能在不同 Windows 版本上的预期
 
 - 能力：全屏抓帧（含虚拟桌面）；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：GDI BitBlt / GetDC(0) 兼容层
+- 能力：动图 GIF 录制（DXGI Desktop Duplication 优先 / GDI 回退 / 多屏合成 / 内置纯 Pascal GIF 编码）；Windows 11 x64：已验证（DXGI 实测 active，GDI 回退与自动切换通过；单显示器环境，跨多屏仅代码路径与枚举自检）；Windows 10 x64：预期可用（DXGI 桌面复制自 Win8 起提供，WDA_EXCLUDEFROMCAPTURE 在 Win10 2004+ 生效，更老版本回退 WDA_MONITOR）；依据：动态加载 dxgi.dll / d3d11.dll + IDXGIOutput1.DuplicateOutput，GDI 走 SnapCaptureRect
 - 能力：全局热键（RegisterHotKey）；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：Win32 基础 API
 - 能力：全屏冻结悬浮层（分层置顶窗）；Windows 11 x64：已验证；Windows 10 x64：预期可用；依据：LCL 窗体 + DrawEngine 自绘
 - 能力：原生内联文字编辑（IME）；Windows 11 x64：已验证（英文键入；中文由 TEdit 原生支持）；Windows 10 x64：预期可用；依据：系统 TEdit
@@ -30,8 +31,8 @@
 
 ## 4. 已知限制与未验证项
 
-- **多显示器**：`zsnap_list_displays` 支持枚举全部显示器，`mode=monitor` 可抓取指定显示器；但全屏冻结悬浮层与交互式选区仅在单主屏 1920 × 1080 上做了端到端验证，混合 DPI 多屏尚未验证。
-- **DPI 缩放**：未在 125% / 150% 缩放下逐项验证，可能导致悬浮层坐标与放大镜偏移；计划在 1.1 补齐每显示器 DPI 感知。
+- **多显示器**：`zsnap_list_displays` 支持枚举全部显示器，`mode=monitor` 可抓取指定显示器；动图录制引擎 `Z.Snap.Anim` 会枚举全部适配器 / 输出并对与选区相交的输出分别建立 Duplication 后逐帧合成，`zsnap-cli --monitors` 可列出显示器与坐标；但当前验证环境仅 1 台 1920 × 1080 显示器，真实跨多屏录制与混合 DPI 多屏尚未实机验证（自检明确 SKIP 跨屏用例）。
+- **DPI 缩放**：1.1.0 已在 GUI / CLI 启动时调用 `SnapEnableDPIAwareness`（Win10 1703+ 使用 Per-Monitor V2，旧系统逐级回退 Per-Monitor / System Aware），保证选区坐标与 DXGI 物理像素一致；但仍未在 125% / 150% 缩放下逐项实机验证。
 - **中文输入法**：文字标注使用原生 `TEdit`，输入法组合态由系统承担；自动化端到端使用了 `PostMessage` 注入英文文本 `Z-Snap 1.0`，真实中文候选选词未纳入自动脚本，建议人工试用确认。
 - **置顶贴图窗**：`ZSnapPinForm` 已编译并在 `Ctrl + Shift + Enter` 路径接入，但未产出实机截图。
 - **设置页每项交互**：历史页选中 / 主题双套截图、设置页渲染、MCP 页与关于页已实拍验证；设置项逐项点击（切换格式、改保存目录、切主题）未全部纳入自动脚本。

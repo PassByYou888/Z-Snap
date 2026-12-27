@@ -1,6 +1,6 @@
 # Z-Snap 验证记录（verification）
 
-> 验证日期：2026-12-27 ｜ 版本：1.0.0 ｜ 环境：Windows 11 x64，单显示器 1920 × 1080 @ 100%，Lazarus 4.8 / FPC 3.2.2
+> 验证日期：2026-12-27 ｜ 版本：1.1.0（第 1–6 节为 1.0.0 回归基线，第 7–8 节为 1.1.0 动图录制新增验证） ｜ 环境：Windows 11 x64，单显示器 1920 × 1080 @ 100%，Lazarus 4.8 / FPC 3.2.2
 
 ## 1. 构建验证
 
@@ -10,7 +10,7 @@
 - 项目：便携包；命令：`scripts\build_release.ps1`；结果：通过，生成 `ZSnap-1.0.0-win64-portable.zip` 与 `SHA256SUMS.txt`
 
 
-源码闭包：`src/` 300 个文件、`dep/` 163 个文件；业务单元 7 个（`Z.Snap.Types`、`Z.Snap.Core`、`Z.Snap.Annotate`、`Z.Snap.UI`、`Z.Snap.GDIText`、`Z.Snap.IME`、`Z.Snap.MCP`）。
+源码闭包（1.1.0）：`src/` 306 个文件、`dep/` 163 个文件；业务单元 13 个（`Z.Snap.Types`、`Z.Snap.Core`、`Z.Snap.Annotate`、`Z.Snap.UI`、`Z.Snap.GDIText`、`Z.Snap.IME`、`Z.Snap.MCP`、`Z.Snap.Anim`；`Z.GIF.Types`、`Z.GIF.LZW`、`Z.GIF.Decoder`、`Z.GIF.Encoder`、`Z.GIF`）。
 
 ## 2. 端到端功能验证（真实热键 + 真实鼠标消息）
 
@@ -62,3 +62,30 @@
 - 单实例互斥未实现；重复启动会多开。
 
 以上缺口已同步登记在 `PLATFORM_COMPATIBILITY.md` 第 4 节。
+
+
+## 7. 1.1.0 动图 GIF 录制验证
+
+- 构建：`lazbuild demos\lazarus\_350_ZSnap\ZSnap.lpi` 与 `ZSnapCli.lpi` 均 Linking 成功；新增单元 `Z.Snap.Anim`、`Z.GIF.*`、`ZSnapRecForm` 全部编入。
+- 引擎自检：`tests\anim_selfcheck.lpr` 编译运行，`SUMMARY pass=12 fail=0 skip=1`；DXGI Desktop Duplication 实测 active，枚举显示器 1 台（1920 × 1080）；跨屏合成用例因单屏环境 SKIP。
+- CLI 三后端实测（`--gif --rect 100,100,480,270 --seconds 2 --fps 10 --colors 128`）：
+  - `--backend auto`：20 帧，480 × 270，`backend=DXGI`，exit 0；PIL 校验 GIF 可读、loop=0、时长合理。
+  - `--backend dxgi`：20 帧，`backend=DXGI`，exit 0。
+  - `--backend gdi`：20 帧，`backend=GDI`，exit 0。
+  - `--monitors` 列出显示器编号、坐标与主屏标记。
+- GUI 端到端：`scripts\e2e_anim_test.ps1` 真实鼠标操作——主窗「立即截图」→ 拖选 640 × 400 → 点悬浮条「动图」（1057, 814）→ 录制 HUD 出现（460 × 158）→ 点击「停止并保存」→ 生成 `ZSnap_Anim_20261227_125052.gif`（43860 bytes）→ 主窗恢复并 Toast「已保存动图：… · N 帧 · DXGI」，exit 0。
+- 设置页交互：逐项点击 15 fps / 128 色 / DXGI，`%APPDATA%\Z-Snap\settings.ini` 写入 `GifFps=15`、`GifMaxSeconds=30`、`GifColors=128`、`GifBackend=dxgi`，界面芯片高亮与 Toast 正常；测试后还原默认值（12 fps / 30 s / 256 色 / auto）。
+- UI 走查：`overlay_anim_button.png`（悬浮条含红色「动图」按钮）、`recording_hud.png`（HUD 排版、徽标、进度条、按钮无重叠）、`anim_saved.png`（保存后主窗 Toast）；`page_settings_light.png` / `page_settings_dark.png` 重拍覆盖，新增「动图录制」「捕获引擎」两行在双主题下显示正常。
+- 演示动图：`demos\anim_demo.gif` 由 `scripts\make_anim_demo.ps1` 真实录制（`zsnap-cli --gif --rect 605,652,925,244 --seconds 7 --fps 12 --colors 256 --backend dxgi`，同时真实点击设置页动图选项）：925 × 244、85 帧、loop=0、平均帧间隔 76.8 ms、16 次画面变化、49032 bytes；首帧显示 12 fps / 256 色 / 自动高亮，随后切换 15 fps、128 色、DXGI 并有 Toast 反馈，画面不含 HUD。
+- 回归：`ZSNAP_QA_NO_AFFINITY=1` 仅用于自动截图走查时允许拍摄 HUD，正式运行不设置该变量，HUD 通过 `WDA_EXCLUDEFROMCAPTURE` 排除。
+
+## 8. 1.1.0 未验证 / 已知缺口
+
+- 跨多显示器真实录制：本机仅 1 台显示器，多适配器 / 多输出合成仅通过代码审查与枚举路径覆盖，自检明确 SKIP。
+- 混合 DPI（125% / 150%）下录制与悬浮层坐标未实机验证。
+- 显式 `--backend dxgi` 在不支持桌面复制的输出上按设计立即报错；`--backend auto` 已验证可自动切 GDI。
+- 动图录制结果不进入光栅历史库（设计决定），也未提供动图历史回看；已列入 1.2 路线图。
+- Windows 10（尤其 2004 之前版本）与 Windows 7 的 GDI 回退路径仅代码兼容，未在对应系统实机验证。
+- 真实中文输入法、置顶贴图窗、托盘菜单、Inno Setup 安装包等 1.0 遗留缺口同第 6 节。
+
+以上缺口已同步登记在 `PLATFORM_COMPATIBILITY.md`。

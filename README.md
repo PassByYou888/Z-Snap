@@ -1,16 +1,16 @@
 # Z-Snap 截图
 
-**Windows 原生、全 Z 系自研的开源屏幕截图工具**：一键热键冻结全屏，拖拽框选，像素级放大镜取色，七类标注一气呵成，复制 / 保存 / 固定贴图 / 本地历史 / MCP 服务全部内置。
+**Windows 原生、全 Z 系自研的开源屏幕截图工具**：一键热键冻结全屏，拖拽框选，像素级放大镜取色，七类标注一气呵成，复制 / 保存 / 固定贴图 / 本地历史 / MCP 服务全部内置，并支持基于 DXGI 桌面复制的高效动图 GIF 录制。
 
 - 仓库主页：<https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - 许可协议：GPL-3.0-or-later（Copyright (C) 2026 老张 / PassByYou888）
-- 当前版本：v1.0.0（Windows 10 / 11 x64）
+- 当前版本：v1.1.0（Windows 10 / 11 x64）
 
 ![Z-Snap 主界面（深色）](demos/screenshots/main_history_selected_dark.png)
 
 ## 为什么是 Z-Snap
 
-- **全 Z 系渲染栈**：主界面、截屏冻结层、工具栏、图标（33 个矢量图标全部程序化绘制）与标注全部由 Z.DrawEngine + Z.MemoryRaster + Z.Geometry2D 驱动；LCL 只承担窗口宿主与 3 个 `.lfm` 窗体设计文件（Main / Overlay / Pin），没有任何第三方 UI 框架。
+- **全 Z 系渲染栈**：主界面、截屏冻结层、工具栏、图标（33 个矢量图标全部程序化绘制）与标注全部由 Z.DrawEngine + Z.MemoryRaster + Z.Geometry2D 驱动；LCL 只承担窗口宿主与 4 个 `.lfm` 窗体设计文件（Main / Overlay / Pin / Rec），没有任何第三方 UI 框架。
 - **单进程原生体验**：无 Electron、无 WebView、无外部运行时；单个 `ZSnap.exe` 启动即用，常驻托盘，内存与启动延迟远低于浏览器内核方案。
 - **与 QQ / 微信截图同级的顺手，且在关键处更进一步**：
   - 全局热键一键冻结屏幕（默认 `Alt + A`，预设 4 组自动避让冲突）。
@@ -19,11 +19,22 @@
   - 七类标注：矩形、椭圆、箭头、自由画笔、荧光笔、马赛克、文字；6 色 × 3 档线宽，`Ctrl + Z / Ctrl + Y` 撤销重做。
   - 文字标注使用原生内联编辑器，完整支持中文输入法候选与中英混排（不再自己处理按键，不再被 IME 截断）。
   - `Enter` 复制到剪贴板、`Ctrl + S` 另存为、`Ctrl + Shift + Enter` 固定为置顶贴图；在选区上双击可复制并关闭，无选区时双击直接全屏复制。
+  - 动图录制：框选后点工具栏「动图」或按 `Ctrl + G`，实时录制选区为循环 GIF；优先使用 Windows 8+ 的 DXGI Desktop Duplication 硬件级桌面复制，老系统或不可用时自动回退 GDI BitBlt；多显示器按虚拟桌面坐标自动合成。
+  - 录制中显示置顶录制浮窗（计时、帧数、后端徽标、进度条、停止 / 取消），默认不写入录制画面；帧率 8 / 12 / 15 / 20 fps、64 / 128 / 256 色、默认最长 30 秒，按实测帧间隔回放不加速不变速。
+  - GIF 编解码为内置纯 Pascal 实现（`Z.GIF.*` 5 个单元，LZW 编码 / 解码），流式逐帧编码，不依赖任何外部 GIF 库或命令行工具。
   - 截图历史本地落盘，卡片式缩略图浏览，可回看、复制、固定、另存、定位文件与删除；默认保留 120 条，不上传任何云端。
   - 深色 / 浅色 / 跟随系统三态主题，界面文案全程中文。
 - **AI 原生**：内置 MCP 服务（JSON-RPC 2.0，Streamable HTTP 与 stdio 双通道），AI 客户端可直接调用 6 个截图工具，或唤起交互式框选让用户亲手选区域。
 
 ## 界面一览
+
+**动图 GIF 录制（真实录制演示）**
+
+![动图录制演示：实时切换动图帧率、色彩与捕获引擎](demos/anim_demo.gif)
+
+![框选工具条的「动图」按钮](demos/screenshots/overlay_anim_button.png)
+
+![录制浮窗](demos/screenshots/recording_hud.png)
 
 **截图历史工作台**
 
@@ -77,7 +88,7 @@
 
 ### 直接运行（推荐）
 
-1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-1.0.0-win64-portable.zip`（或使用 `installer/ZSnap-Setup-1.0.0.exe` 安装包，见 `installer/zsnap.iss`）。
+1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-1.1.0-win64-portable.zip`（或使用 `installer/ZSnap-Setup-1.1.0.exe` 安装包，见 `installer/zsnap.iss`）。
 2. 解压后双击 `ZSnap.exe`（与 `zsnap-cli.exe`、`zsnap.ico` 放在同一目录）。
 3. 按 `Alt + A`（若被占用会自动切换到可用预设，主界面左下角会显示当前生效热键）开始截图。
 
@@ -91,7 +102,7 @@ lazbuild ZSnap.lpi       # 输出 demos\lazarus\Binary\ZSnap.exe（GUI）
 lazbuild ZSnapCli.lpi    # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台伴生）
 ```
 
-源码目录即自包含依赖闭包：`src/`（300 个单元，含 7 个 `Z.Snap.*` 业务单元与 Z 系运行时）与 `dep/`（163 个依赖单元），无需额外拉取任何包。构建产物目录 `demos/lazarus/Binary/` 与中间目录 `demos/lazarus/Temp/` 已加入 `.gitignore`。
+源码目录即自包含依赖闭包：`src/`（306 个单元，含 8 个 `Z.Snap.*` 业务单元、5 个 `Z.GIF.*` 纯 Pascal GIF 单元与 Z 系运行时）与 `dep/`（163 个依赖单元），无需额外拉取任何包。构建产物目录 `demos/lazarus/Binary/` 与中间目录 `demos/lazarus/Temp/` 已加入 `.gitignore`。
 
 ## 快捷键速查
 
@@ -102,6 +113,7 @@ lazbuild ZSnapCli.lpi    # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台
 - **`Enter` 或 `Ctrl + C`**：复制选区 + 标注结果到剪贴板并关闭；有文字编辑时 `Enter` 先提交文字。
 - **`Ctrl + S`**：另存为文件（PNG / JPEG / WebP，按设置默认格式）。
 - **`Ctrl + Shift + Enter`**：固定为置顶贴图窗口（双击 / 右键 / `Esc` 关闭）。
+- **`Ctrl + G` / 工具栏「动图」**：把当前选区作为录制区域，启动动画 GIF 录制（无选区时先框选）。录制浮窗中 `Enter` / `Space` 停止并保存，`Esc` 取消。
 - **`Ctrl + Z` / `Ctrl + Y` / `Ctrl + Shift + Z`**：撤销 / 重做上一步标注。
 - **`Esc`**：取消文字编辑 → 退出当前工具 → 取消截图。
 - **双击**：有选区且为移动工具时复制并关闭；无选区时框定全屏后复制关闭。
@@ -109,7 +121,7 @@ lazbuild ZSnapCli.lpi    # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台
 ## 功能清单
 
 - **主工作台（截图历史）**：三列卡片网格、懒加载缩略图、滚轮滚动；选中卡片后底部操作条可复制 / 固定 / 另存为 / 打开位置 / 删除；顶部可清空历史；空态给出引导。
-- **设置**：全局热键 4 预设；保存目录与一键打开；默认格式 PNG / JPEG / WebP（JPEG 质量 92）；自动保存开关；自动复制开关；主题 跟随系统 / 浅色 / 深色；历史保留数 20–500 步进；数据目录一键打开。所有设置即时生效并写入 `%APPDATA%\Z-Snap\settings.ini`。
+- **设置**：全局热键 4 预设；保存目录与一键打开；默认格式 PNG / JPEG / WebP（JPEG 质量 92）；自动保存开关；自动复制开关；主题 跟随系统 / 浅色 / 深色；历史保留数 20–500 步进；数据目录一键打开；动图录制 8 / 12 / 15 / 20 fps、64 / 128 / 256 色、捕获引擎 自动 / DXGI 桌面复制 / GDI 兼容。所有设置即时生效并写入 `%APPDATA%\Z-Snap\settings.ini`。
 - **MCP 服务**：服务状态与启停；6 个工具的中文说明；一键复制 HTTP 与 stdio 两种客户端配置 JSON。
 - **关于**：版本、技术栈芯片、五条核心特性、GitHub / Gitee 开源仓库入口、GPL-3.0-or-later 声明。
 - **记录与隐私**：历史图片仅保存在本机 `%APPDATA%\Z-Snap\history\`；截图数据不上传任何服务器；MCP 默认只监听 `127.0.0.1:19893`。
@@ -151,6 +163,8 @@ Z-Snap 启动后自动监听 `http://127.0.0.1:19893/mcp`（JSON-RPC 2.0，MCP �
 - `zsnap-cli --capture 1`：抓第 1 个显示器并保存（省略编号则抓主屏）。
 - `zsnap-cli --capture-rect 100,100,640,400 --out shot.png`：抓指定屏幕矩形。
 - `--no-history`：只保存文件，不写入历史库。
+- `zsnap-cli --gif --rect 100,100,480,270 --seconds 2 --fps 10 --colors 128 --backend dxgi --out demo.gif`：录制屏幕区域为动图 GIF（`--backend auto|dxgi|gdi`，默认 `auto` 优先 DXGI；`--gif N` 录制第 N 个显示器；输出帧数 / 后端 / 大小 / 字节数）。
+- `zsnap-cli --monitors`：列出全部显示器编号、坐标与主屏标记（多屏录制用）。
 - `--version` / `--help`：版本与用法。
 
 ## 文档导航

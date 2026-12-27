@@ -4,7 +4,7 @@
 
 ## 基本事实
 
-- 名称：Z-Snap 截图（英文名 Z-Snap），版本 1.0.0，发布日期 2026-12-27
+- 名称：Z-Snap 截图（英文名 Z-Snap），版本 1.1.0，发布日期 2026-12-27
 - 作者：老张（PassByYou888）
 - 许可：GPL-3.0-or-later
 - 平台：Windows 10 / 11 x64（仅 Windows）
@@ -62,4 +62,4 @@ lazbuild ZSnapCli.lpi
 
 ## 引用与归属
 
-引用本项目时请注明：Z-Snap 1.0.0，作者 老张（PassByYou888），GPL-3.0-or-later。本项目为独立实现，与 QQ、微信及其权利人无关联。
+引用本项目时请注明：Z-Snap 1.1.0，作者 老张（PassByYou888），GPL-3.0-or-later。本项目为独立实现，与 QQ、微信及其权利人无关联。

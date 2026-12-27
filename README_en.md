@@ -1,10 +1,10 @@
 # Z-Snap
 
-**An open-source Windows screen capture tool built end-to-end on the Z stack.** One hotkey freezes the screen; drag to select; magnify, pick pixels, annotate with seven tool types; copy, save, pin or revisit history — with a built-in MCP server for AI clients.
+**An open-source Windows screen capture tool built end-to-end on the Z stack.** One hotkey freezes the screen; drag to select; magnify, pick pixels, annotate with seven tool types; copy, save, pin or revisit history — with a built-in MCP server for AI clients and high-performance animated GIF recording via DXGI Desktop Duplication.
 
 - Repositories: <https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - License: GPL-3.0-or-later (Copyright (C) 2026 老张 / PassByYou888)
-- Version: v1.0.0 (Windows 10 / 11 x64)
+- Version: v1.1.0 (Windows 10 / 11 x64)
 
 ![Z-Snap workbench (dark)](demos/screenshots/main_history_selected_dark.png)
 
@@ -19,6 +19,16 @@
 - **Three-state theme.** System / Light / Dark, live-applied.
 - **MCP server.** JSON-RPC 2.0 (protocol `2025-06-18`) over HTTP `127.0.0.1:19893/mcp` and stdio via `zsnap-cli.exe --stdio`, exposing 6 tools.
 
+## Animated GIF recording
+
+After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floating toolbar. Z-Snap records the live desktop region into a looping GIF: DXGI Desktop Duplication is preferred on Windows 8+, with an automatic GDI BitBlt fallback for older systems or unavailable outputs; multi-monitor spans are composited in virtual-desktop coordinates. The built-in pure-Pascal `Z.GIF.*` encoder streams frames with real measured frame delays (8/12/15/20 fps target, 64/128/256 colours, 30 s default cap) and no external GIF dependency.
+
+![Animated GIF recording demo](demos/anim_demo.gif)
+
+![GIF button on the selection toolbar](demos/screenshots/overlay_anim_button.png)
+
+![Recording HUD](demos/screenshots/recording_hud.png)
+
 ## Real capture flow
 
 1. Hotkey freezes the whole screen and waits for selection: ![freeze](demos/screenshots/overlay_empty.png)
@@ -29,7 +39,7 @@
 
 ## Quick start
 
-1. Download `ZSnap-1.0.0-win64-portable.zip` from Releases or run `installer/ZSnap-Setup-1.0.0.exe` (built from `installer/zsnap.iss`).
+1. Download `ZSnap-1.1.0-win64-portable.zip` from Releases or run `installer/ZSnap-Setup-1.1.0.exe` (built from `installer/zsnap.iss`).
 2. Extract and run `ZSnap.exe` next to `zsnap-cli.exe` and `zsnap.ico`.
 3. Press `Alt + A` (or whichever preset is shown as active) and start capturing.
 
@@ -88,6 +98,8 @@ Tools: `zsnap_capture`, `zsnap_list_displays`, `zsnap_history_list`, `zsnap_hist
 - `zsnap-cli --stdio` — MCP over stdio.
 - `zsnap-cli --capture 1` — capture display 1 to the save directory.
 - `zsnap-cli --capture-rect 100,100,640,400 --out shot.png` — capture a screen rectangle.
+- `zsnap-cli --gif --rect 100,100,480,270 --seconds 2 --fps 10 --colors 128 --backend dxgi --out demo.gif` — record an animated GIF (`--backend auto|dxgi|gdi`, `--gif N` for monitor N).
+- `zsnap-cli --monitors` — list monitors with bounds and primary flag.
 - `--no-history` — do not write captured files into history.
 
 ## Documentation

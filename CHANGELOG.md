@@ -2,6 +2,27 @@
 
 本项目遵循语义化版本；版本号与 `src/Z.Snap.Types.pas` 的 `C_ZSnap_VERSION` 保持一致。
 
+## v1.1.0（2026-12-27）动图 GIF 录制
+
+### 新增
+
+- 屏幕区域动画截取（动图 GIF 录制）：
+  - 框选工具条新增「动图」按钮与 `Ctrl + G` 快捷键；主窗右键菜单、MCP 交互请求同步支持 `srAnim` 结果类型。
+  - 动图抓取引擎 `Z.Snap.Anim`：优先动态加载 DXGI 1.2 Desktop Duplication（`IDXGIOutput1.DuplicateOutput`，GPU 资源取帧），Windows 7 / 远程会话 / 受限驱动自动回退 GDI BitBlt；多显示器枚举全部适配器 / 输出并按虚拟桌面坐标求交、逐帧合成跨屏选区。
+  - 设置新增「动图录制」：帧率 8 / 12 / 15 / 20 fps、调色板 64 / 128 / 256 色、最长 30 秒（`GifFps` / `GifMaxSeconds` / `GifColors`）与捕获引擎 自动 / DXGI 桌面复制 / GDI 兼容（`GifBackend`），即时生效并持久化到 `settings.ini`。
+  - 录制浮窗 `ZSnapRecForm`（460 × 158 无边框置顶，Z.DrawEngine 自绘）：脉冲红点、计时、fps / 色数 / 尺寸 / 帧数、后端徽标、时长进度条、停止并保存（`Enter` / `Space` / 点击）与取消（`Esc`）；通过 `WDA_EXCLUDEFROMCAPTURE` 默认不录入录制器自身；到时自动停止保存。
+  - 内置纯 Pascal GIF 编解码 `Z.GIF.*`（`Types` / `LZW` / `Decoder` / `Encoder` / 门面，共 5 单元）：GIF89a 流式逐帧编码、全局 / 局部调色板、LZW 压缩、透明阈值、延迟累积按实测采集间隔写入；无任何外部 GIF 库依赖。
+  - `zsnap-cli` 新增 `--gif [N]`、`--rect x,y,w,h`、`--seconds`、`--fps`、`--colors`、`--backend auto|dxgi|gdi`、`--out`、`--monitors`；输出 `gif / frames / backend / size / bytes / elapsed_ms`；GUI 与 CLI 启动统一调用 `SnapEnableDPIAwareness`。
+  - 新增自检程序 `tests/anim_selfcheck.lpr`（12 项通过 / 1 项单屏 SKIP）与 GUI 端到端脚本 `scripts/e2e_anim_test.ps1`。
+  - 新增实机演示 `demos/anim_demo.gif`（设置页实时切换动图选项，925 × 244、85 帧）与 3 张截图：`overlay_anim_button.png`、`recording_hud.png`、`anim_saved.png`；重拍设置页深 / 浅截图。
+  - 版本号、MCP 服务版本与安装 / 打包脚本统一升至 1.1.0。
+
+### 已知限制
+
+- 动图录制不写入只支持光栅图片的历史库，保存为独立 GIF 文件并以 Toast / 托盘提示路径。
+- 当前验证环境仅 1 台 1920 × 1080 显示器；跨多屏录制仅有代码路径与枚举自检，未实机验证；混合 DPI 同样未实测。
+- 显式选择 DXGI 但当前输出不支持复制时会直接报错，`auto` 才自动回退 GDI。
+
 ## v1.0.0（2026-12-27）首个公开发布
 
 ### 新增
