@@ -17,7 +17,8 @@ uses
   Dialogs, Registry, Clipbrd, Windows,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
   Z.Snap.Types, Z.Snap.Core, Z.Snap.GDIText, Z.Snap.UI, Z.Snap.MCP,
-  Z.Snap.Anim, Z.Snap.Video, ZSnapVideoEditForm, ZSnapOverlayForm, ZSnapPinForm, ZSnapRecForm;
+  Z.Snap.Anim, Z.Snap.Video, ZSnapVideoEditForm, ZSnapOverlayForm, ZSnapPinForm, ZSnapRecForm,
+  PaintFE.Editor.Host;
 
 const
   WM_ZNAP_MCP_CAPTURE = WM_USER + 77;
@@ -43,6 +44,7 @@ const
   CMD_ITEM_PIN = 122;
   CMD_ITEM_DELETE = 123;
   CMD_ITEM_FOLDER = 124;
+  CMD_ITEM_EDIT = 125;
   CMD_THEME_TOGGLE = 130;
   CMD_MIN = 131;
   CMD_CLOSE = 132;
@@ -68,6 +70,8 @@ const
   CMD_VID_CODEC_BASE = 250;    // + index (0..1)
   CMD_VID_CONTAINER_BASE = 253;// + index (0..1)
   CMD_VID_AUDIO = 260;
+  CMD_PAINTFE_CHOOSE = 261;
+  CMD_PAINTFE_AUTO = 262;
   CMD_ITEM_BASE = 1000;
 
 type
@@ -126,6 +130,15 @@ type
     FMCPRunning: Boolean;
     FMCPError: string;
     FSingleTimer: TTimer;
+    FEditTimer: TTimer;
+    FEditHost: TPaintFEEditorHost;
+    FEditOriginal: TMRaster;
+    FEditHistoryId: string;
+    FEditInput: string;
+    FEditOutput: string;
+    FEditMeta: string;
+    FEditWasHidden: Boolean;
+    procedure EditTimerTimer(Sender: TObject);
     procedure InstanceTimerTimer(Sender: TObject);
     procedure AddHot(Cmd: Integer; X, Y, W, H: Double);
     procedure AddHotR(Cmd: Integer; const R: TRectF);
@@ -153,6 +166,14 @@ type
     procedure ExecuteCmd(Cmd: Integer);
     procedure DoCaptureAction;
     procedure DoHistoryCopy(Idx: Integer);
+    procedure DoHistoryEdit(Idx: Integer);
+    function ResolvePaintFEExe: string;
+    procedure ChoosePaintFEExe;
+    procedure StartPaintFEEdit(R: TMRaster; const ForHistoryId: string;
+      ARestoreMain: Boolean);
+    procedure FinishPaintFEEdit(const Res: TPaintFEReturnResult);
+    procedure FallbackOriginalAfterEdit;
+    procedure CleanupEditFiles;
     procedure DoHistorySave(Idx: Integer);
     procedure DoHistoryPin(Idx: Integer);
     procedure DoHistoryDelete(Idx: Integer);
@@ -336,6 +357,14 @@ begin
   FMCPCore := nil;
   FMCPServer := nil;
   FSingleTimer := nil;
+  FEditTimer := nil;
+  FEditHost := nil;
+  FEditOriginal := nil;
+  FEditHistoryId := '';
+  FEditInput := '';
+  FEditOutput := '';
+  FEditMeta := '';
+  FEditWasHidden := False;
 
   FText := TGDITextRenderer.Create('Microsoft YaHei UI');
   FPresenter := TDrawEngineLCLImage.Create(Surface);
@@ -361,10 +390,21 @@ begin
   FSingleTimer.Interval := 200;
   FSingleTimer.OnTimer := InstanceTimerTimer;
   FSingleTimer.Enabled := True;
+  FEditTimer := TTimer.Create(Self);
+  FEditTimer.Interval := 250;
+  FEditTimer.OnTimer := EditTimerTimer;
+  FEditTimer.Enabled := False;
 end;
 
 procedure TZSnapMainForm.FormDestroy(Sender: TObject);
 begin
+  if FEditTimer <> nil then
+    begin
+      FEditTimer.Enabled := False;
+      FreeAndNil(FEditTimer);
+    end;
+  if FEditHost <> nil then FreeAndNil(FEditHost);
+  if FEditOriginal <> nil then FreeAndNil(FEditOriginal);
   if FSingleTimer <> nil then
     begin
       FSingleTimer.Enabled := False;
@@ -888,11 +928,11 @@ var
   Dx, Dy: Double;
   It: TSnapHistoryItem;
   BW, BX2: Double;
-  BtnW: array[0..4] of Double;
-  Labels: array[0..4] of string;
-  Icons: array[0..4] of TZSIcon;
-  Cmds: array[0..4] of Integer;
-  Styles: array[0..4] of Integer;
+  BtnW: array[0..5] of Double;
+  Labels: array[0..5] of string;
+  Icons: array[0..5] of TZSIcon;
+  Cmds: array[0..5] of Integer;
+  Styles: array[0..5] of Integer;
   K: Integer;
   Fx, Fy, Fw, Fh: Double;
   TW: Double;
@@ -996,13 +1036,14 @@ begin
       ZTextC(D, FText, IntToStr(It.Width) + ' × ' + IntToStr(It.Height) + ' · ' +
         SnapFileSizeText(It.Bytes), 12, Fx + 16, Fy, 220, Fh, FPal.Text);
       ZTextC(D, FText, FormatItemTime(It.Created), 11, Fx + 226, Fy, 100, Fh, FPal.TextMuted);
-      Cmds[0] := CMD_ITEM_DELETE; Labels[0] := '删除'; Icons[0] := icTrash; BtnW[0] := 78; Styles[0] := 2;
-      Cmds[1] := CMD_ITEM_FOLDER; Labels[1] := '位置'; Icons[1] := icFolder; BtnW[1] := 78; Styles[1] := 1;
-      Cmds[2] := CMD_ITEM_SAVE; Labels[2] := '另存为'; Icons[2] := icSave; BtnW[2] := 90; Styles[2] := 1;
-      Cmds[3] := CMD_ITEM_PIN; Labels[3] := '固定'; Icons[3] := icPin; BtnW[3] := 78; Styles[3] := 1;
-      Cmds[4] := CMD_ITEM_COPY; Labels[4] := '复制'; Icons[4] := icCopy; BtnW[4] := 92; Styles[4] := 0;
+      Cmds[0] := CMD_ITEM_DELETE; Labels[0] := '删除'; Icons[0] := icTrash; BtnW[0] := 76; Styles[0] := 2;
+      Cmds[1] := CMD_ITEM_FOLDER; Labels[1] := '位置'; Icons[1] := icFolder; BtnW[1] := 76; Styles[1] := 1;
+      Cmds[2] := CMD_ITEM_SAVE; Labels[2] := '另存为'; Icons[2] := icSave; BtnW[2] := 88; Styles[2] := 1;
+      Cmds[3] := CMD_ITEM_PIN; Labels[3] := '固定'; Icons[3] := icPin; BtnW[3] := 76; Styles[3] := 1;
+      Cmds[4] := CMD_ITEM_COPY; Labels[4] := '复制'; Icons[4] := icCopy; BtnW[4] := 86; Styles[4] := 1;
+      Cmds[5] := CMD_ITEM_EDIT; Labels[5] := '编辑'; Icons[5] := icExternal; BtnW[5] := 88; Styles[5] := 0;
       BX2 := Fx + Fw - 10;
-      for K := 0 to 4 do
+      for K := 0 to 5 do
         begin
           BW := BtnW[K];
           BX2 := BX2 - BW;
@@ -1368,13 +1409,32 @@ begin
   ZTextC(D, FText, '录制时通过 MiniAudio WASAPI 环回实时采集系统声音并与画面同步混入；无音频设备时自动降级为无声视频',
     11.5, X + 188, Y + 156, X + W - X - 208, 32, FPal.TextMuted);
 
+  // --- card: PaintFE host editor (deep edit handoff)
+  Y := 1000 - FSettingsScroll; H := 122;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  ZTextC(D, FText, 'PaintFE 编辑器', 13, X + 18, Y + 14, 130, 32, FPal.Text);
+  D.PushClip(RectV2(X + 158, Y + 14, X + W - 196, Y + 46));
+  LabelStr := ResolvePaintFEExe;
+  if LabelStr = '' then
+      ZTextC(D, FText, '未配置 · 点击「选择…」指定 PaintFE-LF（带「完成并返回」的版本）', 11.5,
+        X + 158, Y + 14, 620, 32, FPal.TextMuted)
+  else
+      ZTextC(D, FText, AbbrevPath(LabelStr), 11.5, X + 158, Y + 14, 620, 32, FPal.TextMuted);
+  D.PopClip;
+  Btn(D, CMD_PAINTFE_AUTO, X + W - 18 - 72, Y + 15, 72, 30, '自动探测', 1);
+  Btn(D, CMD_PAINTFE_CHOOSE, X + W - 18 - 72 - 8 - 72, Y + 15, 72, 30, '选择…', 1);
+  ZBox(D, X + 18, Y + 58, W - 36, 1, FPal.Border);
+  ZTextC(D, FText, '截完图或选中历史记录后点「编辑」即可交给 PaintFE 深度编辑；在编辑器中点「完成并返回」（Ctrl+Enter）后自动把结果写回 Z-Snap。',
+    11.5, X + 18, Y + 64, W - 36, 44, FPal.TextMuted);
+
   D.PopClip;
   // scroll indicator
   if FSettingsScroll > 0 then
     begin
       Fx := Surface.Width - 14;
       ZFillRR(D, Fx, 140, 4, Surface.Height - 172, 2, FPal.SurfaceAlt);
-      ZFillRR(D, Fx, 140 + (Surface.Height - 172) * (FSettingsScroll / 260.0), 4, 60, 2, FPal.Accent);
+      ZFillRR(D, Fx, 140 + (Surface.Height - 172) * (FSettingsScroll / 500.0), 4, 60, 2, FPal.Accent);
     end;
 end;
 
@@ -1905,6 +1965,287 @@ begin
     end;
 end;
 
+function TZSnapMainForm.ResolvePaintFEExe: string;
+var
+  Env, Dir, P: string;
+  Cands: array of string;
+  I: Integer;
+procedure AddCand(const S: string);
+begin
+  if Trim(S) = '' then Exit;
+  SetLength(Cands, Length(Cands) + 1);
+  Cands[High(Cands)] := S;
+end;
+begin
+  Result := '';
+  if (Trim(FSettings.PaintFEExe) <> '') and FileExists(Trim(FSettings.PaintFEExe)) then
+      Exit(Trim(FSettings.PaintFEExe));
+  Env := Trim(SysUtils.GetEnvironmentVariable('ZSNAP_PAINTFE_EXE'));
+  if (Env <> '') and FileExists(Env) then Exit(Env);
+  Dir := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
+  AddCand(Dir + 'PaintFE\PaintFE.exe');
+  AddCand(Dir + 'PaintFE.exe');
+  AddCand(Dir + '..\PaintFE\PaintFE.exe');
+  AddCand(Dir + '..\PaintFE-LF\Binary\engine\PaintFE.exe');
+  AddCand(ExpandFileName(Dir + '..\..\..\..\PaintFE-LF\Binary\engine\PaintFE.exe'));
+  AddCand(IncludeTrailingPathDelimiter(SysUtils.GetEnvironmentVariable('LOCALAPPDATA')) +
+    'PaintFE-LF\PaintFE.exe');
+  AddCand(IncludeTrailingPathDelimiter(SysUtils.GetEnvironmentVariable('ProgramFiles')) +
+    'PaintFE-LF\PaintFE.exe');
+  for I := 0 to High(Cands) do
+    begin
+      P := ExpandFileName(Cands[I]);
+      if FileExists(P) then Exit(P);
+    end;
+end;
+
+procedure TZSnapMainForm.ChoosePaintFEExe;
+var
+  Dlg: TOpenDialog;
+begin
+  Dlg := TOpenDialog.Create(nil);
+  try
+    Dlg.Title := '选择改版 PaintFE 编辑器（支持 --return-output）';
+    Dlg.Filter := 'PaintFE 编辑器 (PaintFE.exe)|PaintFE.exe|可执行文件 (*.exe)|*.exe';
+    Dlg.InitialDir := ExtractFilePath(ResolvePaintFEExe);
+    if not Dlg.Execute then Exit;
+    if Dlg.FileName <> '' then
+      begin
+        FSettings.PaintFEExe := Dlg.FileName;
+        SnapSettingsSave(FSettings);
+        ShowToast('PaintFE 编辑器路径已更新');
+        Repaint;
+      end;
+  finally
+    Dlg.Free;
+  end;
+end;
+
+procedure TZSnapMainForm.CleanupEditFiles;
+begin
+  if (FEditInput <> '') and FileExists(FEditInput) then SysUtils.DeleteFile(FEditInput);
+  if (FEditOutput <> '') and FileExists(FEditOutput) then SysUtils.DeleteFile(FEditOutput);
+  if (FEditMeta <> '') and FileExists(FEditMeta) then SysUtils.DeleteFile(FEditMeta);
+  FEditInput := ''; FEditOutput := ''; FEditMeta := '';
+end;
+
+procedure TZSnapMainForm.FallbackOriginalAfterEdit;
+var
+  R: TMRaster;
+  Item: TSnapHistoryItem;
+  Saved: string;
+begin
+  R := FEditOriginal;
+  FEditOriginal := nil;
+  if R = nil then Exit;
+  if SnapHistoryAdd(R, 'hotkey', Item, FSettings.HistoryLimit) then
+    begin
+      RefreshHistory(True);
+      FSelected := 0;
+      FScrollY := 0;
+      ClampScroll;
+      EnsureThumbs;
+    end;
+  SnapSetClipboardImage(R);
+  if FSettings.AutoSave then
+    begin
+      Saved := SaveRasterToDir(R);
+      if Saved <> '' then ;
+    end;
+  R.Free;
+end;
+
+procedure TZSnapMainForm.StartPaintFEEdit(R: TMRaster; const ForHistoryId: string;
+  ARestoreMain: Boolean);
+var
+  Exe, Tag: string;
+  Ok: Boolean;
+begin
+  if R = nil then Exit;
+  if FEditHost <> nil then
+    begin
+      ShowToast('已有 PaintFE 编辑会话正在进行');
+      Exit;
+    end;
+  FEditHistoryId := ForHistoryId;
+  FEditWasHidden := ARestoreMain;
+  if ForHistoryId = '' then
+      FEditOriginal := R
+  else
+      FEditOriginal := nil;
+
+  SnapEnsureDir(IncludeTrailingPathDelimiter(SnapAppDataDir) + 'edit');
+  Tag := FormatDateTime('yyyymmdd_hhnnsszzz', Now) + '_' + IntToHex(Random($FFFF), 4);
+  FEditInput := IncludeTrailingPathDelimiter(SnapAppDataDir) + 'edit\edit_' + Tag + '_in.png';
+  FEditOutput := IncludeTrailingPathDelimiter(SnapAppDataDir) + 'edit\edit_' + Tag + '_out.png';
+  FEditMeta := FEditOutput + '.meta.json';
+
+  Ok := SnapSaveRaster(R, FEditInput, sfPNG, 100);
+  if ForHistoryId <> '' then R.Free; // history edit keeps the original file untouched
+  if not Ok then
+    begin
+      ShowToast('无法写入临时编辑输入文件');
+      if FEditHistoryId = '' then FallbackOriginalAfterEdit;
+      FEditHistoryId := '';
+      Exit;
+    end;
+
+  Exe := ResolvePaintFEExe;
+  if Exe = '' then
+    begin
+      ShowToast('未找到 PaintFE 编辑器：请在设置页选择带「完成并返回」的 PaintFE-LF');
+      if FEditHistoryId = '' then FallbackOriginalAfterEdit;
+      CleanupEditFiles;
+      FEditHistoryId := '';
+      if FEditWasHidden then Show;
+      Repaint;
+      Exit;
+    end;
+
+  FEditHost := TPaintFEEditorHost.Create(Exe);
+  if not FEditHost.Launch(FEditInput, FEditOutput, FEditMeta, 'png', 0, True) then
+    begin
+      ShowToast('启动 PaintFE 失败：' + FEditHost.LastError);
+      FreeAndNil(FEditHost);
+      if FEditHistoryId = '' then FallbackOriginalAfterEdit;
+      CleanupEditFiles;
+      FEditHistoryId := '';
+      if FEditWasHidden then Show;
+      Repaint;
+      Exit;
+    end;
+
+  if Visible then Hide;
+  FEditTimer.Enabled := True;
+  ShowToast('已在 PaintFE 中打开，编辑后点「完成并返回」');
+end;
+
+procedure TZSnapMainForm.EditTimerTimer(Sender: TObject);
+var
+  Res: TPaintFEReturnResult;
+begin
+  if FEditHost = nil then
+    begin
+      FEditTimer.Enabled := False;
+      Exit;
+    end;
+  if not FEditHost.CheckCompleted(Res) then Exit;
+  FEditTimer.Enabled := False;
+  FinishPaintFEEdit(Res);
+end;
+
+procedure TZSnapMainForm.FinishPaintFEEdit(const Res: TPaintFEReturnResult);
+var
+  R: TMRaster;
+  Item: TSnapHistoryItem;
+  Saved, Msg: string;
+  WasCapture: Boolean;
+begin
+  if FEditHost <> nil then FreeAndNil(FEditHost);
+  FEditTimer.Enabled := False;
+  WasCapture := FEditHistoryId = '';
+  Msg := '';
+  if Res.Success and FileExists(Res.OutputFile) then
+    begin
+      R := TMRaster.Create;
+      try
+        R.LoadFromFile(Res.OutputFile);
+        if (R.Width <= 0) or (R.Height <= 0) then FreeAndNil(R);
+      except
+        FreeAndNil(R);
+      end;
+      if R <> nil then
+        begin
+          if not WasCapture then
+            begin
+              if SnapHistoryReplace(FEditHistoryId, R, Item) then
+                begin
+                  RefreshHistory(False);
+                  Msg := 'PaintFE 编辑完成，已更新当前截图 · ' +
+                    IntToStr(R.Width) + ' × ' + IntToStr(R.Height);
+                end
+              else
+                  Msg := '编辑结果写回历史失败';
+            end
+          else
+            begin
+              if SnapHistoryAdd(R, 'paintfe', Item, FSettings.HistoryLimit) then
+                begin
+                  RefreshHistory(True);
+                  FSelected := 0;
+                  FScrollY := 0;
+                  ClampScroll;
+                  EnsureThumbs;
+                end;
+              if SnapSetClipboardImage(R) then
+                  Msg := 'PaintFE 编辑完成，已应用并复制到剪贴板 · ' +
+                    IntToStr(R.Width) + ' × ' + IntToStr(R.Height)
+              else
+                  Msg := 'PaintFE 编辑完成，已应用';
+              if FSettings.AutoSave then
+                begin
+                  Saved := SaveRasterToDir(R);
+                  if Saved <> '' then Msg := Msg + '，并已保存';
+                end;
+            end;
+          R.Free;
+        end
+      else
+        begin
+          if WasCapture then FallbackOriginalAfterEdit;
+          Msg := '编辑器返回成功但无法读取输出图片，已保留原图';
+        end;
+    end
+  else
+    begin
+      if Res.Status = phsCancelled then
+        begin
+          if WasCapture then
+            begin
+              FallbackOriginalAfterEdit;
+              Msg := '已取消 PaintFE 编辑，保留原截图';
+            end
+          else
+              Msg := '已取消 PaintFE 编辑，保留原历史图片';
+        end
+      else
+        begin
+          if WasCapture then FallbackOriginalAfterEdit;
+          if Res.Message <> '' then
+              Msg := 'PaintFE 编辑未完成：' + Res.Message
+          else
+              Msg := 'PaintFE 编辑未完成（' + Res.StatusText + '）';
+          if WasCapture then Msg := Msg + '，已保留原截图';
+        end;
+    end;
+  if FEditOriginal <> nil then FreeAndNil(FEditOriginal);
+  CleanupEditFiles;
+  FEditHistoryId := '';
+  if FEditWasHidden then
+    begin
+      Show;
+      BringToFront;
+    end;
+  FEditWasHidden := False;
+  if Msg <> '' then ShowToast(Msg);
+  Repaint;
+end;
+
+procedure TZSnapMainForm.DoHistoryEdit(Idx: Integer);
+var
+  R: TMRaster;
+begin
+  if (Idx < 0) or (Idx > High(FItems)) then Exit;
+  R := SnapHistoryLoad(FItems[Idx]);
+  if R = nil then
+    begin
+      ShowToast('历史文件不存在');
+      Repaint;
+      Exit;
+    end;
+  StartPaintFEEdit(R, FItems[Idx].Id, True);
+end;
+
 procedure TZSnapMainForm.DoCaptureAction;
 var
   R: TMRaster;
@@ -1936,6 +2277,13 @@ begin
     begin
       if R <> nil then R.Free;
       DoVideoCapture(AnimRect, not WasHidden);
+      Exit;
+    end;
+  if Kind = srEdit then
+    begin
+      // hand the flattened capture to PaintFE; original is kept as fallback
+      StartPaintFEEdit(R, '', not WasHidden);
+      R := nil;
       Exit;
     end;
   if (R = nil) or (Kind = srNone) then
@@ -2265,7 +2613,17 @@ begin
     CMD_ITEM_COPY: DoHistoryCopy(FSelected);
     CMD_ITEM_SAVE: DoHistorySave(FSelected);
     CMD_ITEM_PIN: DoHistoryPin(FSelected);
+    CMD_ITEM_EDIT: DoHistoryEdit(FSelected);
     CMD_ITEM_DELETE: DoHistoryDelete(FSelected);
+    CMD_PAINTFE_CHOOSE: ChoosePaintFEExe;
+    CMD_PAINTFE_AUTO:
+      begin
+        if ResolvePaintFEExe <> '' then
+            ShowToast('已找到 PaintFE：' + AbbrevPath(ResolvePaintFEExe))
+        else
+            ShowToast('未探测到 PaintFE，请点击「选择…」手动指定');
+        Repaint;
+      end;
     CMD_ITEM_FOLDER:
       begin
         SnapOpenFolder(SnapHistoryDir);
@@ -2408,7 +2766,7 @@ begin
     end;
   if FPage = 1 then
     begin
-      FSettingsScroll := EnsureRange(FSettingsScroll - Step * 80, 0, 260);
+      FSettingsScroll := EnsureRange(FSettingsScroll - Step * 80, 0, 500);
       FHoverCmd := 0;
       Handled := True;
       Repaint;
