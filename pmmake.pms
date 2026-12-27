@@ -1,0 +1,43 @@
+# ===========================================================================
+# Z-Snap build script (Pascal Make / pmmake)
+#
+#   pmmake pmmake.pms --build --mode=Release
+#   pmmake pmmake.pms --dry-run
+#
+# Both Lazarus/FPC projects use the self-contained src\ + dep\ closure:
+#   ZSnap.lpi      -> demos\lazarus\Binary\ZSnap.exe      (GUI)
+#   zsnap-cli.lpi  -> demos\lazarus\Binary\zsnap-cli.exe  (console companion)
+# ===========================================================================
+defaults begin
+  kind        = auto;
+  optimize    = 2;
+  debuginfo   = off;
+  modes       = Debug, Release;
+  defaultmode = Release;
+  emitpaths   = off;
+  scan        = off;
+end
+
+project ZSnap begin
+  kind      = lcl;
+  apptype   = gui;
+  source    = 'demos\lazarus\_350_ZSnap\ZSnap.lpr';
+  units     = 'demos\lazarus\_350_ZSnap\ZSnapMainForm.pas',
+              'demos\lazarus\_350_ZSnap\ZSnapOverlayForm.pas',
+              'demos\lazarus\_350_ZSnap\ZSnapPinForm.pas',
+              'demos\lazarus\_350_ZSnap\ZSnapRecForm.pas';
+  unitpath  = 'demos\lazarus\_350_ZSnap', 'src', 'dep';
+  output    = 'demos\lazarus\Binary';
+  intdir    = '..\Temp\lib\ZSnap';
+  requires  = LCL;
+end
+
+project zsnap_cli begin
+  kind      = console;
+  apptype   = console;
+  source    = 'demos\lazarus\_350_ZSnap\zsnap-cli.lpr';
+  unitpath  = 'demos\lazarus\_350_ZSnap', 'src', 'dep';
+  output    = 'demos\lazarus\Binary';
+  intdir    = '..\Temp\lib\zsnap-cli';
+  requires  = FCL;
+end
