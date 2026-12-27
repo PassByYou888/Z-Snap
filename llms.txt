@@ -39,9 +39,11 @@
 ## 构建
 
 ```powershell
+pmmake pmmake.pms --build --mode=Release   # 项目根目录，一键生成/校验双工程并编译
+# 或直接：
 cd demos\lazarus\_350_ZSnap
 lazbuild ZSnap.lpi
-lazbuild ZSnapCli.lpi
+lazbuild zsnap-cli.lpi
 ```
 
 产物输出到 demos\lazarus\Binary\（ZSnap.exe、zsnap-cli.exe、zsnap.ico）。发布打包：scripts\build_release.ps1。

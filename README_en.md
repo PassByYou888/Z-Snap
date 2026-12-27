@@ -39,16 +39,20 @@ After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floa
 
 ## Quick start
 
-1. Download `ZSnap-1.1.0-win64-portable.zip` from Releases or run `installer/ZSnap-Setup-1.1.0.exe` (built from `installer/zsnap.iss`).
+1. Download `ZSnap-1.1.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-1.1.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
 2. Extract and run `ZSnap.exe` next to `zsnap-cli.exe` and `zsnap.ico`.
 3. Press `Alt + A` (or whichever preset is shown as active) and start capturing.
 
 Build from source with Lazarus 4.8 / FPC 3.2.2:
 
 ```powershell
+# A: from the repository root, pmmake regenerates/validates both lpi files and builds
+pmmake pmmake.pms --build --mode=Release
+
+# B: build the lpi files directly with lazbuild
 cd demos\lazarus\_350_ZSnap
 lazbuild ZSnap.lpi
-lazbuild ZSnapCli.lpi
+lazbuild zsnap-cli.lpi
 ```
 
 Outputs land in `demos\lazarus\Binary\`. Dependencies are vendored in `src/` (300 units) and `dep/` (163 units).

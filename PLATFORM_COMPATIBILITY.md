@@ -37,7 +37,7 @@
 - **置顶贴图窗**：`ZSnapPinForm` 已编译并在 `Ctrl + Shift + Enter` 路径接入，但未产出实机截图。
 - **设置页每项交互**：历史页选中 / 主题双套截图、设置页渲染、MCP 页与关于页已实拍验证；设置项逐项点击（切换格式、改保存目录、切主题）未全部纳入自动脚本。
 - **系统主题**：`ThemeOpt=system` 按 Windows 应用主题判断深 / 浅；Windows 10 的「浅色应用模式」判定路径未单独验证。
-- **安装包**：`installer/zsnap.iss` 已编写并做语法核对，但构建环境未安装 Inno Setup（`iscc`），未实际编译出 Setup exe；Release 提供已验证可用的便携 zip。
+- **安装包**：`installer/zsnap.iss` 已用 Inno Setup 6.7.3 编译出 `release/ZSnap-Setup-1.1.0.exe`，并完成静默安装 / 卸载实测（见 `docs/verification.md` 第 9 节）；使用官方 issrc 简体中文语言文件 `installer/ChineseSimplified.isl`。便携 zip 仍由 `scripts/build_release.ps1` 生成。
 - **单实例**：1.0.0 未强制单实例互斥；重复启动会产生多个托盘图标与热键冲突回退，属于已知限制，计划在 1.1 加入互斥。
 - **Windows Defender / SmartScreen**：便携包未做代码签名，首次运行可能出现 SmartScreen 提示；需用户选择「仍要运行」。
 

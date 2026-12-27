@@ -16,6 +16,8 @@
   - 新增自检程序 `tests/anim_selfcheck.lpr`（12 项通过 / 1 项单屏 SKIP）与 GUI 端到端脚本 `scripts/e2e_anim_test.ps1`。
   - 新增实机演示 `demos/anim_demo.gif`（设置页实时切换动图选项，925 × 244、85 帧）与 3 张截图：`overlay_anim_button.png`、`recording_hud.png`、`anim_saved.png`；重拍设置页深 / 浅截图。
   - 版本号、MCP 服务版本与安装 / 打包脚本统一升至 1.1.0。
+  - 构建标准化：新增 `pmmake.pms`（显式双工程：`ZSnap` GUI + `zsnap_cli` 控制台），控制台工程文件统一为 `zsnap-cli.lpr/.lpi`；`pmmake pmmake.pms --build --mode=Release` 一条命令生成 / 校验双 `.lpi` 并构建两个可执行文件。
+  - 安装包：`installer/zsnap.iss` 内置官方 issrc 简体中文语言文件 `installer/ChineseSimplified.isl`，已用 Inno Setup 6.7.3 实际编译出 `ZSnap-Setup-1.1.0.exe`，并完成静默安装 / 卸载实测。
 
 ### 已知限制
 

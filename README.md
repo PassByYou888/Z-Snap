@@ -88,7 +88,7 @@
 
 ### 直接运行（推荐）
 
-1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-1.1.0-win64-portable.zip`（或使用 `installer/ZSnap-Setup-1.1.0.exe` 安装包，见 `installer/zsnap.iss`）。
+1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-1.1.0-win64-portable.zip`，或下载 `ZSnap-Setup-1.1.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
 2. 解压后双击 `ZSnap.exe`（与 `zsnap-cli.exe`、`zsnap.ico` 放在同一目录）。
 3. 按 `Alt + A`（若被占用会自动切换到可用预设，主界面左下角会显示当前生效热键）开始截图。
 
@@ -97,9 +97,13 @@
 环境要求：Lazarus 4.8（FPC 3.2.2）+ 其自带的 LCL 包；仅 Windows x64 目标。
 
 ```powershell
+# 方式 A：项目根目录，pmmake 一键生成/校验双工程并编译（推荐）
+pmmake pmmake.pms --build --mode=Release
+
+# 方式 B：直接 lazbuild 工程文件
 cd demos\lazarus\_350_ZSnap
 lazbuild ZSnap.lpi       # 输出 demos\lazarus\Binary\ZSnap.exe（GUI）
-lazbuild ZSnapCli.lpi    # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台伴生）
+lazbuild zsnap-cli.lpi   # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台伴生）
 ```
 
 源码目录即自包含依赖闭包：`src/`（306 个单元，含 8 个 `Z.Snap.*` 业务单元、5 个 `Z.GIF.*` 纯 Pascal GIF 单元与 Z 系运行时）与 `dep/`（163 个依赖单元），无需额外拉取任何包。构建产物目录 `demos/lazarus/Binary/` 与中间目录 `demos/lazarus/Temp/` 已加入 `.gitignore`。
@@ -188,7 +192,7 @@ Z-Snap/
 ├─ src/                      Z.Snap.* 业务单元 + 自包含 Z 系运行时（300 个单元）
 ├─ dep/                      依赖闭包（163 个单元）
 ├─ demos/lazarus/
-│  ├─ _350_ZSnap/            工程源：ZSnap.lpi/.lpr、ZSnapCli.lpi/.lpr、三个 .lfm/.pas 窗体
+│  ├─ _350_ZSnap/            工程源：ZSnap.lpi/.lpr、zsnap-cli.lpi/.lpr、四个 .lfm/.pas 窗体
 │  ├─ Binary/                构建产物（不入库）
 │  ├─ Temp/                  中间文件（不入库）
 │  └─ screenshots → ../screenshots 的同源图库位于 demos/screenshots/
@@ -197,6 +201,7 @@ Z-Snap/
 ├─ installer/                Inno Setup 安装脚本（zsnap.iss）
 ├─ assets/                   图标（zsnap.ico / zsnap_256.png）
 ├─ source-data/              清单与原始验证证据
+├─ pmmake.pms                Pascal Make 标准构建脚本（双工程）
 ├─ LICENSES/                 第三方许可全文
 ├─ README.md / README_en.md / llms.txt
 ├─ LICENSE / LICENSE_OVERVIEW.md / THIRD_PARTY_NOTICES.md

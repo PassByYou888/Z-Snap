@@ -25,7 +25,7 @@ Z-Snap/
 ├─ dep/                         依赖闭包（163 个文件，随仓库提交，无需外部包管理器）
 ├─ demos/lazarus/_350_ZSnap/
 │  ├─ ZSnap.lpi / ZSnap.lpr             GUI 工程
-│  ├─ ZSnapCli.lpi / ZSnapCli.lpr       控制台伴生工程
+│  ├─ zsnap-cli.lpi / zsnap-cli.lpr     控制台伴生工程
 │  ├─ ZSnapMainForm.pas / .lfm          主窗口 + 托盘 + 热键 + 页面路由
 │  ├─ ZSnapOverlayForm.pas / .lfm       全屏冻结悬浮层（含 InlineEdit: TEdit）
 │  ├─ ZSnapPinForm.pas / .lfm           置顶贴图窗
@@ -100,7 +100,8 @@ classDiagram
 - 编译器：Lazarus 4.8（FPC 3.2.2），目标 Windows x64。
 - 构建命令见 `README.md`；产物 `demos/lazarus/Binary/ZSnap.exe`、`zsnap-cli.exe`、`zsnap.ico`。
 - 图标加载：`ZSnapMainForm.FormCreate` 在创建托盘前从可执行文件同目录加载 `zsnap.ico`（存在时）。
-- 安装包：`installer/zsnap.iss`（Inno Setup 6 脚本，安装现成 Binary 产物）；无 Inno Setup 环境时使用 `scripts/build_release.ps1` 生成便携 zip 与 SHA-256。
+- 构建入口：`pmmake.pms`（项目根，显式双工程，`pmmake pmmake.pms --build --mode=Release`）或直接 `lazbuild demos\lazarus\_350_ZSnap\ZSnap.lpi` / `zsnap-cli.lpi`。
+- 安装包：`installer/zsnap.iss`（Inno Setup 6 脚本，安装现成 Binary 产物；已编译产出 `release/ZSnap-Setup-1.1.0.exe`；附官方简体中文语言文件 `installer/ChineseSimplified.isl`）；无 Inno Setup 环境时使用 `scripts/build_release.ps1` 生成便携 zip 与 SHA-256。
 
 ## 6. 扩展点
 

@@ -5,7 +5,8 @@
 ## 1. 构建验证
 
 - 项目：GUI 主程序；命令：`lazbuild ZSnap.lpi`；结果：通过，链接输出 `demos\lazarus\Binary\ZSnap.exe`
-- 项目：控制台伴生；命令：`lazbuild ZSnapCli.lpi`；结果：通过，输出 `demos\lazarus\Binary\zsnap-cli.exe`
+- 项目：控制台伴生；命令：`lazbuild zsnap-cli.lpi`；结果：通过，输出 `demos\lazarus\Binary\zsnap-cli.exe`
+- 项目：pmmake 标准构建；命令：`pmmake pmmake.pms --build --mode=Release`；结果：`projects=2 lpi=2 failed=0 builds=2 buildfailed=0`，双工程均 build ok（Release）
 - 项目：图标加载；命令：启动时从 exe 同目录加载 `zsnap.ico`；结果：通过，主窗与任务栏显示新图标
 - 项目：便携包；命令：`scripts\build_release.ps1`；结果：通过，生成 `ZSnap-1.0.0-win64-portable.zip` 与 `SHA256SUMS.txt`
 
@@ -58,7 +59,7 @@
 - 设置页逐项点击（切换格式、改保存目录、切主题）未全部自动化。
 - 托盘菜单、最小化与退出流程未自动化实点。
 - 多显示器、混合 DPI（125% / 150%）未验证；端到端仅在单主屏 100% 缩放。
-- Inno Setup 未安装，`installer/zsnap.iss` 未实际编译出 Setup exe；Release 提供已验证的便携 zip。
+- Inno Setup 未安装，`installer/zsnap.iss` 未实际编译出 Setup exe（已在第 9 节补验）；当时 Release 提供已验证的便携 zip。
 - 单实例互斥未实现；重复启动会多开。
 
 以上缺口已同步登记在 `PLATFORM_COMPATIBILITY.md` 第 4 节。
@@ -66,7 +67,8 @@
 
 ## 7. 1.1.0 动图 GIF 录制验证
 
-- 构建：`lazbuild demos\lazarus\_350_ZSnap\ZSnap.lpi` 与 `ZSnapCli.lpi` 均 Linking 成功；新增单元 `Z.Snap.Anim`、`Z.GIF.*`、`ZSnapRecForm` 全部编入。
+- 构建：`pmmake pmmake.pms --build --mode=Release` 与 `lazbuild demos\lazarus\_350_ZSnap\ZSnap.lpi`、`zsnap-cli.lpi` 均 Linking 成功；新增单元 `Z.Snap.Anim`、`Z.GIF.*`、`ZSnapRecForm` 全部编入。
+- pmmake 产物冒烟：`zsnap-cli.exe --version` 输出 `zsnap-cli 1.1.0`；`--monitors` 输出 1 台 1920 × 1080 主屏；`--gif --rect 80,80,400,225 --seconds 1 --fps 8 --colors 64 --backend auto` 输出 `backend=DXGI`、8 帧、7118 bytes、文件头 `GIF89a`、exit 0；`ZSnap.exe` 启动后主窗口标题 `Z-Snap 截图` 正常。
 - 引擎自检：`tests\anim_selfcheck.lpr` 编译运行，`SUMMARY pass=12 fail=0 skip=1`；DXGI Desktop Duplication 实测 active，枚举显示器 1 台（1920 × 1080）；跨屏合成用例因单屏环境 SKIP。
 - CLI 三后端实测（`--gif --rect 100,100,480,270 --seconds 2 --fps 10 --colors 128`）：
   - `--backend auto`：20 帧，480 × 270，`backend=DXGI`，exit 0；PIL 校验 GIF 可读、loop=0、时长合理。
@@ -86,6 +88,12 @@
 - 显式 `--backend dxgi` 在不支持桌面复制的输出上按设计立即报错；`--backend auto` 已验证可自动切 GDI。
 - 动图录制结果不进入光栅历史库（设计决定），也未提供动图历史回看；已列入 1.2 路线图。
 - Windows 10（尤其 2004 之前版本）与 Windows 7 的 GDI 回退路径仅代码兼容，未在对应系统实机验证。
-- 真实中文输入法、置顶贴图窗、托盘菜单、Inno Setup 安装包等 1.0 遗留缺口同第 6 节。
+- 真实中文输入法、置顶贴图窗、托盘菜单等 1.0 遗留缺口同第 6 节。
 
 以上缺口已同步登记在 `PLATFORM_COMPATIBILITY.md`。
+
+## 9. 1.1.0 收尾补验：pmmake 标准化与 Inno Setup 安装包
+
+- 构建脚本：仓库根新增 `pmmake.pms`（显式双工程：`ZSnap` LCL GUI + `zsnap_cli` 控制台），控制台工程与 `ZSnapCli.lpr/.lpi` 统一命名为 `zsnap-cli.lpr/.lpi`，`scripts/build_release.ps1`、README、架构与验证文档同步更新。`pmmake pmmake.pms --build --mode=Release` 输出 `projects=2 dproj=0 lpi=2 failed=0 warnings=0 builds=2 buildfailed=0`，`ZSnap.exe`（14,170,624 B）与 `zsnap-cli.exe`（11,518,976 B）构建成功。
+- 安装包：Inno Setup 6.7.3（`ISCC.exe`）编译 `installer\zsnap.iss` 成功，`Verification successful`，产出 `release\ZSnap-Setup-1.1.0.exe`（23,546,264 B，VersionInfo ProductVersion 1.1.0）；使用官方 issrc 简体中文语言文件 `installer\ChineseSimplified.isl`。
+- 安装 / 卸载实测：`ZSnap-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=<临时目录>\zsnap_install_test /NOICONS` 静默安装 exit 0，安装目录包含 `ZSnap.exe`、`zsnap-cli.exe`、`zsnap.ico`、`docs\MCP_API.md`、`LICENSE`、`LICENSE_OVERVIEW.md`、`THIRD_PARTY_NOTICES.md`、`README.md`、`unins000.exe`；安装后的 `zsnap-cli.exe --version` 输出 `zsnap-cli 1.1.0`（exit 0）；运行 `unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` 卸载 exit 0，安装目录已清除。
