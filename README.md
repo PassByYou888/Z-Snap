@@ -4,7 +4,7 @@
 
 - 仓库主页：<https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - 许可协议：GPL-3.0-or-later（Copyright (C) 2026 老张 / PassByYou888）
-- 当前版本：v1.1.0（Windows 10 / 11 x64）
+- 当前版本：v1.1.1（Windows 10 / 11 x64）
 
 ![Z-Snap 主界面（深色）](demos/screenshots/main_history_selected_dark.png)
 
@@ -24,6 +24,7 @@
   - GIF 编解码为内置纯 Pascal 实现（`Z.GIF.*` 5 个单元，LZW 编码 / 解码），流式逐帧编码，不依赖任何外部 GIF 库或命令行工具。
   - 截图历史本地落盘，卡片式缩略图浏览，可回看、复制、固定、另存、定位文件与删除；默认保留 120 条，不上传任何云端。
   - 深色 / 浅色 / 跟随系统三态主题，界面文案全程中文。
+  - 单实例互斥：再次启动 `ZSnap.exe` 会直接唤醒已有主窗口并置前，不再产生多个托盘图标或热键冲突；`--capture` / `--stdio` / `--version` 等命令行模式不受影响。
 - **AI 原生**：内置 MCP 服务（JSON-RPC 2.0，Streamable HTTP 与 stdio 双通道），AI 客户端可直接调用 6 个截图工具，或唤起交互式框选让用户亲手选区域。
 
 ## 界面一览
@@ -88,7 +89,7 @@
 
 ### 直接运行（推荐）
 
-1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-1.1.0-win64-portable.zip`，或下载 `ZSnap-Setup-1.1.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
+1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-1.1.1-win64-portable.zip`，或下载 `ZSnap-Setup-1.1.1.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
 2. 解压后双击 `ZSnap.exe`（与 `zsnap-cli.exe`、`zsnap.ico` 放在同一目录）。
 3. 按 `Alt + A`（若被占用会自动切换到可用预设，主界面左下角会显示当前生效热键）开始截图。
 

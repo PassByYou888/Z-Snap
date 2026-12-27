@@ -1,6 +1,6 @@
 # Z-Snap 验证记录（verification）
 
-> 验证日期：2026-12-27 ｜ 版本：1.1.0（第 1–6 节为 1.0.0 回归基线，第 7–8 节为 1.1.0 动图录制新增验证） ｜ 环境：Windows 11 x64，单显示器 1920 × 1080 @ 100%，Lazarus 4.8 / FPC 3.2.2
+> 验证日期：2026-12-27 ｜ 版本：1.1.1（第 1–6 节为 1.0.0 回归基线，第 7–9 节为 1.1.0 动图与打包验证，第 10 节为 1.1.1 单实例验证） ｜ 环境：Windows 11 x64，单显示器 1920 × 1080 @ 100%，Lazarus 4.8 / FPC 3.2.2
 
 ## 1. 构建验证
 
@@ -97,3 +97,10 @@
 - 构建脚本：仓库根新增 `pmmake.pms`（显式双工程：`ZSnap` LCL GUI + `zsnap_cli` 控制台），控制台工程与 `ZSnapCli.lpr/.lpi` 统一命名为 `zsnap-cli.lpr/.lpi`，`scripts/build_release.ps1`、README、架构与验证文档同步更新。`pmmake pmmake.pms --build --mode=Release` 输出 `projects=2 dproj=0 lpi=2 failed=0 warnings=0 builds=2 buildfailed=0`，`ZSnap.exe`（14,170,624 B）与 `zsnap-cli.exe`（11,518,976 B）构建成功。
 - 安装包：Inno Setup 6.7.3（`ISCC.exe`）编译 `installer\zsnap.iss` 成功，`Verification successful`，产出 `release\ZSnap-Setup-1.1.0.exe`（23,546,264 B，VersionInfo ProductVersion 1.1.0）；使用官方 issrc 简体中文语言文件 `installer\ChineseSimplified.isl`。
 - 安装 / 卸载实测：`ZSnap-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=<临时目录>\zsnap_install_test /NOICONS` 静默安装 exit 0，安装目录包含 `ZSnap.exe`、`zsnap-cli.exe`、`zsnap.ico`、`docs\MCP_API.md`、`LICENSE`、`LICENSE_OVERVIEW.md`、`THIRD_PARTY_NOTICES.md`、`README.md`、`unins000.exe`；安装后的 `zsnap-cli.exe --version` 输出 `zsnap-cli 1.1.0`（exit 0）；运行 `unins000.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART` 卸载 exit 0，安装目录已清除。
+
+## 10. 1.1.1 单实例互斥验证
+
+- 实现：`ZSnap.lpr` 在 GUI 分支、`Application.Initialize` 之前调用 `ZSnapSingleInstanceCheck`；`ZSnapMainForm` 使用会话级命名互斥量 + 自动重置命名激活事件，主窗体 200 ms 定时器消费事件后执行显示 / 还原 / 置前；`FormDestroy` 释放事件与互斥量。`--capture` / `--stdio` / `--version` 在检查之前处理，不受影响。
+- 构建：`pmmake pmmake.pms --build --mode=Release` 成功（`projects=2 lpi=2 failed=0 builds=2 buildfailed=0`），`zsnap-cli.exe --version` 输出 `zsnap-cli 1.1.1`；GIF 冒烟 `--gif --rect 80,80,400,225 --seconds 1 --fps 8 --colors 64 --backend auto` 输出 `backend=DXGI`、8 帧、6504 bytes、exit 0。
+- 1.1.1 安装包：Inno Setup 6.7.3 编译 `release\ZSnap-Setup-1.1.1.exe`（23,547,027 B，VersionInfo ProductVersion 1.1.1）成功；静默安装到临时目录 exit 0，安装后的 `zsnap-cli.exe --version` 输出 `zsnap-cli 1.1.1`（exit 0），静默卸载 exit 0 且安装目录已清除。
+- 单实例实测（Windows 11 x64）：首启 `ZSnap.exe` → 进程数 1、主窗可见；隐藏主窗后再次启动 `ZSnap.exe` → 进程数仍为 1（同一 PID），原主窗恢复可见；最小化后再次启动 → 进程数仍为 1，原主窗取消最小化并可见；结束进程后再次启动 → 正常启动（命名对象随进程释放）；GUI 运行期间 `ZSnap.exe --version` 与 `zsnap-cli.exe --version` 均正常返回 exit 0，不被单实例互斥阻塞。

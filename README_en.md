@@ -4,7 +4,7 @@
 
 - Repositories: <https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - License: GPL-3.0-or-later (Copyright (C) 2026 老张 / PassByYou888)
-- Version: v1.1.0 (Windows 10 / 11 x64)
+- Version: v1.1.1 (Windows 10 / 11 x64)
 
 ![Z-Snap workbench (dark)](demos/screenshots/main_history_selected_dark.png)
 
@@ -17,6 +17,7 @@
 - **Complete output actions.** `Enter` copies (with history), `Ctrl + S` saves PNG / JPEG / WebP, `Ctrl + Shift + Enter` pins the capture on top as a floating window; double-click copies.
 - **Local history workbench.** Lazy thumbnail grid, card actions (copy, pin, save as, reveal in folder, delete), clear all, depth settings.
 - **Three-state theme.** System / Light / Dark, live-applied.
+- **Single instance.** Launching `ZSnap.exe` again signals the running GUI to show or restore its window instead of creating another tray icon or a hotkey conflict; CLI modes (`--capture`, `--stdio`, `--version`) stay independent.
 - **MCP server.** JSON-RPC 2.0 (protocol `2025-06-18`) over HTTP `127.0.0.1:19893/mcp` and stdio via `zsnap-cli.exe --stdio`, exposing 6 tools.
 
 ## Animated GIF recording
@@ -39,7 +40,7 @@ After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floa
 
 ## Quick start
 
-1. Download `ZSnap-1.1.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-1.1.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
+1. Download `ZSnap-1.1.1-win64-portable.zip` from Releases, or download `ZSnap-Setup-1.1.1.exe` (built from `installer/zsnap.iss` and also attached to Releases).
 2. Extract and run `ZSnap.exe` next to `zsnap-cli.exe` and `zsnap.ico`.
 3. Press `Alt + A` (or whichever preset is shown as active) and start capturing.
 
