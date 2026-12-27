@@ -101,6 +101,28 @@ Tools: `zsnap_capture`, `zsnap_list_displays`, `zsnap_history_list`, `zsnap_hist
 - [docs/verification.md](docs/verification.md) — build and E2E verification evidence.
 - [LICENSE_OVERVIEW.md](LICENSE_OVERVIEW.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [PLATFORM_COMPATIBILITY.md](PLATFORM_COMPATIBILITY.md), [CHANGELOG.md](CHANGELOG.md), [llms.txt](llms.txt).
 
+## Z-Series Tool System and Repository Links
+
+- Base of the tool system: Z-AgentHub (including the Z-AgentHub RAG information support subsystem).
+- Tools that depend on Z-AgentHub: Z-AgentHub RAG, Z-AgentChat, ZSearch Studio, zWiki-LF.
+- Layering: Z-AgentChat is the top-level application; below it sits ZSearch Studio in the middle; the base is Z-AgentHub (with RAG).
+- Retrieval chain: when Z-AgentChat triggers a search, it forwards the request to ZSearch Studio; ZSearch Studio decides by environment whether to search zWiki-LF, and forwards the query to Z-AgentHub RAG at the same time.
+- This repository: This repository is one of the tools in the Z-series tool system; it does not sit directly on the Z-AgentChat → ZSearch Studio → zWiki-LF / Z-AgentHub RAG retrieval chain.
+
+### Other Z-series tool repositories
+
+- Z-Studio Desktop: https://github.com/PassByYou888/Z-Studio
+- Z-AgentHub (with RAG): https://github.com/PassByYou888/Z-AgentHub
+- Z-AgentChat: https://github.com/PassByYou888/Z-AgentChat
+- ZSearch Studio: https://github.com/PassByYou888/ZSearch-Studio
+- Z-MediaStudio: https://github.com/PassByYou888/Z-MediaStudio
+- Z.ImLang Studio: https://github.com/PassByYou888/Z-ImLang
+- zCaption Studio (zCaption-LF): https://github.com/PassByYou888/zCaption-LF
+- zWiki-LF: https://github.com/PassByYou888/zWiki-LF
+- zFileTunnel-LF: https://github.com/PassByYou888/zFileTunnel-LF
+- zSDCPP-LF (zSDStudio): https://github.com/PassByYou888/zSDCPP-LF
+- zShell (remote execution studio): https://github.com/PassByYou888/zShell
+
 ## Privacy
 
 All runtime data lives locally: `%APPDATA%\Z-Snap\settings.ini`, `%APPDATA%\Z-Snap\history\index.tsv` plus PNG files; default save folder `%USERPROFILE%\Pictures\Z-Snap`. Nothing is uploaded. Screenshots in this repository were captured on a neutral synthetic desktop drawn by `scripts/demo_backdrop.ps1` and contain no real desktop content, hostnames or user paths.
