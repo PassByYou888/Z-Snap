@@ -46,6 +46,13 @@
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
       </Unit>
+      <Unit>
+        <Filename Value="ZSnapRecForm.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="ZSnapRecForm"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

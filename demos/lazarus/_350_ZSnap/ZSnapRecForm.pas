@@ -1,0 +1,406 @@
+unit ZSnapRecForm;
+
+{
+  Z-Snap animated GIF recording HUD.
+
+  A small always-on-top borderless window painted entirely by Z.DrawEngine
+  (Surface TImage in ZSnapRecForm.lfm).  It owns the capture timer while a
+  TSnapAnimRecorder is active, shows elapsed time / frame count / active
+  backend (DXGI Desktop Duplication or GDI fallback), and offers Stop and
+  Cancel actions.  SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE) keeps the
+  HUD out of the recorded pixels on Windows 10 2004+.
+}
+
+{$IFDEF FPC}{$MODE DELPHI}{$H+}{$ENDIF}
+
+interface
+
+uses
+  SysUtils, Classes, Math, Types, Controls, Forms, Graphics, ExtCtrls,
+  LCLType, Windows,
+  Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
+  Z.Snap.Types, Z.Snap.Core, Z.Snap.UI, Z.Snap.GDIText, Z.Snap.Anim;
+
+type
+  TZSnapRecForm = class(TForm)
+    Surface: TImage;
+    RecTimer: TTimer;
+    procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure FormShow(Sender: TObject);
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure RecTimerTimer(Sender: TObject);
+    procedure SurfaceMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure SurfaceMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+  private
+    FPresenter: TDrawEngineLCLImage;
+    FText: TGDITextRenderer;
+    FPal: TZSPalette;
+    FRecorder: TSnapAnimRecorder;
+    FStopRect: Types.TRect;
+    FCancelRect: Types.TRect;
+    FHoverStop: Boolean;
+    FHoverCancel: Boolean;
+    FFinishing: Boolean;
+    FStatusText: string;
+    FStartedTick: QWord;
+    procedure PlaceNear(const Sel: Types.TRect);
+    procedure ExcludeFromCapture;
+    procedure PaintHUD(D: TDrawEngine);
+    procedure UpdateHover(X, Y: Integer);
+  public
+    WasSaved: Boolean;
+    SavedFile: string;
+    SavedFrames: Integer;
+    SavedBackend: TSnapAnimBackendUsed;
+    ErrorText: string;
+    procedure StartRecording(ARecorder: TSnapAnimRecorder; const Sel: Types.TRect);
+    procedure StopRecording;
+    procedure CancelRecording;
+    procedure Repaint;
+  end;
+
+implementation
+
+{$R *.lfm}
+
+const
+  C_HUD_W = 460;
+  C_HUD_H = 158;
+  C_BTN_STOP_W = 152;
+  C_BTN_CANCEL_W = 92;
+
+procedure TZSnapRecForm.FormCreate(Sender: TObject);
+begin
+  FText := TGDITextRenderer.Create('Microsoft YaHei UI');
+  FPresenter := TDrawEngineLCLImage.Create(Surface);
+  FPal := ZSPalette(True);
+  DoubleBuffered := True;
+  KeyPreview := True;
+  WasSaved := False;
+  SavedFile := '';
+  SavedFrames := 0;
+  SavedBackend := sabuNone;
+  ErrorText := '';
+  FStatusText := '';
+  FFinishing := False;
+  FRecorder := nil;
+  RecTimer.Enabled := False;
+end;
+
+procedure TZSnapRecForm.FormDestroy(Sender: TObject);
+begin
+  RecTimer.Enabled := False;
+  if FText <> nil then FreeAndNil(FText);
+  if FPresenter <> nil then FreeAndNil(FPresenter);
+end;
+
+procedure TZSnapRecForm.FormShow(Sender: TObject);
+begin
+  ExcludeFromCapture;
+  if Handle <> 0 then SetForegroundWindow(Handle);
+  Repaint;
+end;
+
+procedure TZSnapRecForm.ExcludeFromCapture;
+type
+  TSetWindowDisplayAffinityFn = function(hwnd: HWND; dwAffinity: DWORD): BOOL; stdcall;
+var
+  User32: HMODULE;
+  P: Pointer;
+  Buf: array[0..15] of AnsiChar;
+  N: DWORD;
+begin
+  if Handle = 0 then Exit;
+  // QA hook: automated UI screenshots need the HUD pixels visible in captures.
+  FillChar(Buf, SizeOf(Buf), 0);
+  N := Windows.GetEnvironmentVariable('ZSNAP_QA_NO_AFFINITY', @Buf[0], 15);
+  if (N = 1) and (Buf[0] = '1') then Exit;
+  User32 := GetModuleHandleW('user32.dll');
+  if User32 = 0 then Exit;
+  P := GetProcAddress(User32, 'SetWindowDisplayAffinity');
+  if not Assigned(P) then Exit;
+  // WDA_EXCLUDEFROMCAPTURE (0x11, Win10 2004+): window is invisible to both
+  // DXGI Desktop Duplication and GDI BitBlt.  Older Windows only knows
+  // WDA_MONITOR (0x01), which renders the window black in captures.
+  if not TSetWindowDisplayAffinityFn(P)(Handle, $11) then
+      TSetWindowDisplayAffinityFn(P)(Handle, $01);
+end;
+
+procedure TZSnapRecForm.PlaceNear(const Sel: Types.TRect);
+var
+  V: Windows.TRect;
+  X, Y: Integer;
+begin
+  V := SnapVirtualScreen;
+  X := Sel.Left + ((Sel.Right - Sel.Left) - Width) div 2;
+  if X < V.Left + 10 then X := V.Left + 10;
+  if X + Width > V.Right - 10 then X := V.Right - Width - 10;
+  // Prefer sitting just outside the recorded region; fall back to inside the
+  // bottom edge when the selection fills the screen (affinity hides the HUD).
+  if Sel.Top - Height - 12 >= V.Top + 8 then
+      Y := Sel.Top - Height - 12
+  else if Sel.Bottom + 12 + Height <= V.Bottom - 8 then
+      Y := Sel.Bottom + 12
+  else
+      Y := Sel.Bottom - Height - 12;
+  if Y < V.Top + 8 then Y := V.Top + 8;
+  if Y + Height > V.Bottom - 8 then Y := V.Bottom - Height - 8;
+  SetBounds(X, Y, C_HUD_W, C_HUD_H);
+end;
+
+procedure TZSnapRecForm.StartRecording(ARecorder: TSnapAnimRecorder; const Sel: Types.TRect);
+var
+  Opt: TSnapAnimOptions;
+begin
+  FRecorder := ARecorder;
+  Opt := FRecorder.Options;
+  PlaceNear(Sel);
+  Width := C_HUD_W;
+  Height := C_HUD_H;
+  FStartedTick := GetTickCount64;
+  FFinishing := False;
+  // Capture the first frame right away so a fast stop still yields a GIF.
+  if not FRecorder.CaptureNext then
+    begin
+      ErrorText := FRecorder.LastError;
+      if ErrorText = '' then ErrorText := '首帧捕获失败';
+      FFinishing := True;
+      Close;
+      Exit;
+    end;
+  RecTimer.Interval := Max(15, Round(1000.0 / Opt.FPS));
+  RecTimer.Enabled := True;
+  Repaint;
+end;
+
+procedure TZSnapRecForm.Repaint;
+var
+  D: TDrawEngine;
+begin
+  if (FPresenter = nil) or (Self = nil) then Exit;
+  if (Surface.Width <= 0) or (Surface.Height <= 0) then Exit;
+  if (FPresenter.Width <> Surface.Width) or (FPresenter.Height <> Surface.Height) then
+      FPresenter.SetSize(Surface.Width, Surface.Height);
+  FPresenter.BeginFrame;
+  D := FPresenter.Engine;
+  try
+    PaintHUD(D);
+  except
+    on E: Exception do
+      begin
+        ErrorText := E.Message;
+        try
+          D.FillBox(RectV2(0, 0, Surface.Width, Surface.Height), FPal.Bg);
+          ZTextL(D, FText, 'HUD: ' + E.Message, 12, 16, 16, FPal.Danger);
+        except
+        end;
+      end;
+  end;
+  FPresenter.Render;
+end;
+
+procedure TZSnapRecForm.PaintHUD(D: TDrawEngine);
+const
+  StopCap = '停止并保存  Enter';
+  CancelCap = '取消  Esc';
+var
+  W, H, Sec, Cs, Ms: Integer;
+  Opt: TSnapAnimOptions;
+  BackText: string;
+  Col, BgBtn: TDEColor;
+  Text: string;
+  ProgW, BarW: Double;
+  Pulse: Single;
+  E: Int64;
+begin
+  W := Surface.Width;
+  H := Surface.Height;
+  D.FillBox(RectV2(0, 0, W, H), FPal.Bg);
+  ZBox(D, 0, 0, W, 3, ZHex('#E5484D'));
+  ZBorder(D, 0.5, 0.5, W - 1, H - 1, FPal.BorderStrong, 1);
+
+  // rec dot (gentle pulse) + title
+  Pulse := 0.55 + 0.45 * Abs(Sin(Now * 6.0));
+  ZCircleFill(D, 25, 30, 6.2, ZColA(ZHex('#E5484D'), 0.35));
+  ZCircleFill(D, 25, 30, 4.2, ZColA(ZHex('#F05358'), Pulse));
+  ZTextL(D, FText, '正在录制动图', 14.5, 40, 17, FPal.Text);
+  if FFinishing then
+      ZTextL(D, FText, '正在写入 GIF…', 11.5, 154, 21, FPal.TextMuted);
+
+  if FRecorder <> nil then
+      BackText := SnapAnimBackendText(FRecorder.BackendUsed)
+  else
+      BackText := '-';
+  if BackText = 'DXGI' then
+    begin
+      ZFillRR(D, W - 18 - 106, 17, 106, 26, 8, FPal.SuccessSoft);
+      ZTextC(D, FText, 'DXGI · 硬件加速', 11, W - 18 - 106, 17, 106, 26, FPal.Success);
+    end
+  else
+    begin
+      ZFillRR(D, W - 18 - 106, 17, 106, 26, 8, FPal.WarningSoft);
+      ZTextC(D, FText, 'GDI · 兼容模式', 11, W - 18 - 106, 17, 106, 26, FPal.Warning);
+    end;
+
+  // timer + metadata
+  E := 0;
+  if FRecorder <> nil then E := FRecorder.ElapsedMs;
+  Sec := Integer(E div 1000);
+  Cs := Integer((E mod 1000) div 10);
+  if Sec >= 600 then Sec := 599;
+  Text := Format('%d:%02d.%d', [Sec div 60, Sec mod 60, Cs div 10]);
+  ZTextL(D, FText, Text, 30, 22, 47, FPal.Text);
+
+  if FRecorder <> nil then
+    begin
+      Opt := FRecorder.Options;
+      Text := Format('%d fps · %d 色 · %d×%d · 已录 %d 帧', [Opt.FPS, Opt.Colors,
+        FRecorder.Rect.Right - FRecorder.Rect.Left,
+        FRecorder.Rect.Bottom - FRecorder.Rect.Top, FRecorder.FrameCount]);
+    end
+  else
+      Text := '';
+  ZTextC(D, FText, Text, 11.5, 156, 59, W - 190, 24, FPal.TextMuted);
+
+  // elapsed / max-seconds progress bar
+  if (FRecorder <> nil) and (FRecorder.Options.MaxSeconds > 0) then
+    begin
+      BarW := W - 44;
+      ProgW := BarW * EnsureRange(E / (FRecorder.Options.MaxSeconds * 1000.0), 0, 1);
+      ZFillRR(D, 22, 86, BarW, 4, 2, FPal.SurfaceAlt);
+      if ProgW > 1 then
+          ZFillRR(D, 22, 86, ProgW, 4, 2, ZHex('#E5484D'));
+      ZTextL(D, FText, Format('最长 %d 秒后自动停止 · 按 Esc 取消', [FRecorder.Options.MaxSeconds]),
+        10.5, 22, 92, FPal.TextFaint);
+    end;
+
+  // buttons (bottom-right)
+  FStopRect := Types.Rect(W - 18 - C_BTN_STOP_W, H - 46, W - 18, H - 14);
+  FCancelRect := Types.Rect(FStopRect.Left - 10 - C_BTN_CANCEL_W, H - 46,
+    FStopRect.Left - 10, H - 14);
+
+  Col := ZHex('#E5484D');
+  if FHoverStop then Col := ZHex('#F26368');
+  if FFinishing then Col := ZColA(Col, 0.55);
+  ZFillRR(D, FStopRect.Left, FStopRect.Top, C_BTN_STOP_W, 32, 9, Col);
+  ZTextC(D, FText, StopCap, 12.5, FStopRect.Left, FStopRect.Top, C_BTN_STOP_W, 32,
+    DEColor(1, 1, 1, 1));
+
+  BgBtn := FPal.SurfaceAlt;
+  if FHoverCancel then BgBtn := FPal.SurfaceHover;
+  ZFillRR(D, FCancelRect.Left, FCancelRect.Top, C_BTN_CANCEL_W, 32, 9, BgBtn);
+  ZStrokeRR(D, FCancelRect.Left + 0.5, FCancelRect.Top + 0.5, C_BTN_CANCEL_W - 1, 31,
+    9, FPal.BorderStrong, 1);
+  ZTextC(D, FText, CancelCap, 11.5, FCancelRect.Left, FCancelRect.Top,
+    C_BTN_CANCEL_W, 32, FPal.Text);
+end;
+
+procedure TZSnapRecForm.UpdateHover(X, Y: Integer);
+begin
+  FHoverStop := (X >= FStopRect.Left) and (X < FStopRect.Right) and
+    (Y >= FStopRect.Top) and (Y < FStopRect.Bottom);
+  FHoverCancel := (X >= FCancelRect.Left) and (X < FCancelRect.Right) and
+    (Y >= FCancelRect.Top) and (Y < FCancelRect.Bottom);
+end;
+
+procedure TZSnapRecForm.RecTimerTimer(Sender: TObject);
+begin
+  if (FRecorder = nil) or FFinishing then Exit;
+  if FRecorder.ElapsedMs >= Int64(FRecorder.Options.MaxSeconds) * 1000 then
+    begin
+      StopRecording;
+      Exit;
+    end;
+  if not FRecorder.CaptureNext then
+    begin
+      ErrorText := FRecorder.LastError;
+      if ErrorText = '' then ErrorText := '捕获失败';
+      FRecorder.Cancel;
+      FFinishing := True;
+      RecTimer.Enabled := False;
+      Close;
+      Exit;
+    end;
+  Repaint;
+end;
+
+procedure TZSnapRecForm.StopRecording;
+begin
+  if FFinishing then Exit;
+  FFinishing := True;
+  RecTimer.Enabled := False;
+  FStatusText := '正在写入 GIF…';
+  if FRecorder <> nil then
+    begin
+      if FRecorder.Finish then
+        begin
+          WasSaved := True;
+          SavedFile := FRecorder.OutFile;
+          SavedFrames := FRecorder.FrameCount;
+          SavedBackend := FRecorder.BackendUsed;
+        end
+      else
+          ErrorText := FRecorder.LastError;
+    end
+  else
+      ErrorText := '录制器未初始化';
+  Close;
+end;
+
+procedure TZSnapRecForm.CancelRecording;
+begin
+  if FFinishing then Exit;
+  FFinishing := True;
+  RecTimer.Enabled := False;
+  if FRecorder <> nil then FRecorder.Cancel;
+  WasSaved := False;
+  Close;
+end;
+
+procedure TZSnapRecForm.FormKeyDown(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+begin
+  case Key of
+    VK_ESCAPE:
+      begin
+        CancelRecording;
+        Key := 0;
+      end;
+    VK_RETURN, VK_SPACE:
+      begin
+        if FFinishing then
+          begin
+            Key := 0;
+            Exit;
+          end;
+        StopRecording;
+        Key := 0;
+      end;
+  end;
+end;
+
+procedure TZSnapRecForm.SurfaceMouseMove(Sender: TObject; Shift: TShiftState;
+  X, Y: Integer);
+begin
+  UpdateHover(X, Y);
+  Repaint;
+end;
+
+procedure TZSnapRecForm.SurfaceMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  if Button <> mbLeft then Exit;
+  UpdateHover(X, Y);
+  if FHoverStop then
+    begin
+      if not FFinishing then StopRecording;
+    end
+  else if FHoverCancel then
+    begin
+      if not FFinishing then CancelRecording;
+    end;
+end;
+
+end.

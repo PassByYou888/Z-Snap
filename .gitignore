@@ -23,6 +23,9 @@ __recovery/
 # Release staging (published as Release assets, not committed)
 release/
 
+# Local test build outputs
+tests/bin/
+
 # Local runtime data
 *.ini
 history/

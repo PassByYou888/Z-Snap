@@ -1,0 +1,42 @@
+object ZSnapRecForm: TZSnapRecForm
+  Left = 0
+  Top = 0
+  Width = 460
+  Height = 158
+  BorderStyle = bsNone
+  Caption = 'Z-Snap Recording'
+  ClientHeight = 158
+  ClientWidth = 460
+  Color = 1774093
+  DoubleBuffered = True
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -16
+  Font.Name = 'Microsoft YaHei UI'
+  Font.Style = []
+  FormStyle = fsStayOnTop
+  KeyPreview = True
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  OnShow = FormShow
+  Position = poDesigned
+  ShowInTaskBar = stNever
+  object Surface: TImage
+    Left = 0
+    Top = 0
+    Width = 460
+    Height = 158
+    Align = alClient
+    Stretch = False
+    OnMouseDown = SurfaceMouseDown
+    OnMouseMove = SurfaceMouseMove
+  end
+  object RecTimer: TTimer
+    Enabled = False
+    Interval = 80
+    OnTimer = RecTimerTimer
+    Left = 400
+    Top = 104
+  end
+end

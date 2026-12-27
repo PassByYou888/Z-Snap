@@ -17,7 +17,7 @@ uses
   Dialogs, Registry, Clipbrd, Windows,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
   Z.Snap.Types, Z.Snap.Core, Z.Snap.GDIText, Z.Snap.UI, Z.Snap.MCP,
-  ZSnapOverlayForm, ZSnapPinForm;
+  Z.Snap.Anim, ZSnapOverlayForm, ZSnapPinForm, ZSnapRecForm;
 
 const
   WM_ZNAP_MCP_CAPTURE = WM_USER + 77;
@@ -60,6 +60,9 @@ const
   CMD_MCP_COPY_HTTP = 190;
   CMD_MCP_COPY_STDIO = 191;
   CMD_MCP_TOGGLE = 192;
+  CMD_GIF_FPS_BASE = 210;      // + index (0..3)
+  CMD_GIF_COLOR_BASE = 220;    // + index (0..2)
+  CMD_GIF_BACKEND_BASE = 230;  // + index (0..2)
   CMD_ITEM_BASE = 1000;
 
 type
@@ -157,7 +160,9 @@ type
     procedure CopyMcpHttpConfig;
     procedure CopyMcpStdioConfig;
     function SaveRasterToDir(R: TMRaster): string;
-    function RunOverlay(out Kind: TSnapResultKind): TMRaster;
+    function RunOverlay(out Kind: TSnapResultKind;
+      out AnimRect: Windows.TRect): TMRaster;
+    procedure DoAnimCapture(const AnimRect: Windows.TRect; ARestoreMain: Boolean);
   public
     procedure Repaint;
     procedure HandleMCPCaptureRequest;
@@ -189,6 +194,9 @@ end;
 
 const
   Hover_None = 0;
+  GifFpsTable: array[0..3] of Integer = (8,12,15,20);
+  GifColorTable: array[0..2] of Integer = (64,128,256);
+  GifBackendCaps: array[0..2] of string = ('自动', 'DXGI 桌面复制', 'GDI 兼容');
 
 function IfThenStr(B: Boolean; const AT, AF: string): string;
 begin
@@ -1031,8 +1039,8 @@ begin
   Toggle(D, CMD_AUTOCOPY, X + 130, Y + 167, FSettings.AutoCopy);
   ZTextC(D, FText, '框选保存时同时复制一份到剪贴板', 11.5, X + 188, Y + 164, 420, 30, FPal.TextMuted);
 
-  // --- card: appearance & history
-  Y := 492; H := 150;
+  // --- card: appearance, history & animated capture
+  Y := 492; H := 244;
   ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
   ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
   ZTextC(D, FText, '界面主题', 13, X + 18, Y + 12, 110, 32, FPal.Text);
@@ -1070,9 +1078,91 @@ begin
   ZTextC(D, FText, '超出上限时自动清理最旧的截图文件（20–500）', 11, X + 300, Y + 66, 440, 30, FPal.TextMuted);
 
   ZBox(D, X + 18, Y + 102, W - 36, 1, FPal.Border);
-  ZTextC(D, FText, '数据目录', 13, X + 18, Y + 108, 110, 40, FPal.Text);
+  ZTextC(D, FText, '数据目录', 13, X + 18, Y + 108, 110, 32, FPal.Text);
   Btn(D, CMD_DATADIR, X + 130, Y + 112, 132, 30, '打开数据目录', 1, icFolder);
-  ZTextC(D, FText, AbbrevPath(SnapAppDataDir), 11, X + 274, Y + 108, 480, 40, FPal.TextMuted);
+  ZTextC(D, FText, AbbrevPath(SnapAppDataDir), 11, X + 274, Y + 108, 480, 32, FPal.TextMuted);
+
+  ZBox(D, X + 18, Y + 150, W - 36, 1, FPal.Border);
+  // row: animated GIF fps + palette colours
+  ZTextC(D, FText, '动图录制', 13, X + 18, Y + 158, 110, 32, FPal.Text);
+  SegX := X + 130;
+  for I := 0 to 3 do
+    begin
+      Active := FSettings.GifFps = GifFpsTable[I];
+      ChipW := 58;
+      LabelStr := IntToStr(GifFpsTable[I]) + ' fps';
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 158, ChipW, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_GIF_FPS_BASE + I) then
+              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 158, ChipW, 32, FPal.Text);
+        end;
+      AddHot(CMD_GIF_FPS_BASE + I, SegX, Y + 158, ChipW, 32);
+      SegX := SegX + ChipW + 6;
+    end;
+  SegX := SegX + 8;
+  for I := 0 to 2 do
+    begin
+      Active := FSettings.GifColors = GifColorTable[I];
+      ChipW := 64;
+      LabelStr := IntToStr(GifColorTable[I]) + ' 色';
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 158, ChipW, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_GIF_COLOR_BASE + I) then
+              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 158, ChipW, 32, FPal.Text);
+        end;
+      AddHot(CMD_GIF_COLOR_BASE + I, SegX, Y + 158, ChipW, 32);
+      SegX := SegX + ChipW + 6;
+    end;
+  ZTextC(D, FText, '最长 ' + IntToStr(FSettings.GifMaxSeconds) + ' 秒 · 自动按实测帧间隔回放',
+    11, SegX + 2, Y + 158, X + W - SegX - 20, 32, FPal.TextMuted);
+  // row: capture engine choice
+  ZTextC(D, FText, '捕获引擎', 13, X + 18, Y + 202, 110, 32, FPal.Text);
+  SegX := X + 130;
+  for I := 0 to 2 do
+    begin
+      Active := Ord(FSettings.GifBackend) = I;
+      if I = 0 then ChipW := 86 else if I = 1 then ChipW := 150 else ChipW := 106;
+      LabelStr := GifBackendCaps[I];
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 202, ChipW, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 202.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 202, ChipW, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_GIF_BACKEND_BASE + I) then
+              ZFillRR(D, SegX, Y + 202, ChipW, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 202, ChipW, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 202.5, ChipW - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 202, ChipW, 32, FPal.Text);
+        end;
+      AddHot(CMD_GIF_BACKEND_BASE + I, SegX, Y + 202, ChipW, 32);
+      SegX := SegX + ChipW + 6;
+    end;
+  ZTextC(D, FText, '自动优先 DX11 桌面复制，旧系统回退 GDI · 支持多显示器',
+    11, SegX + 2, Y + 202, X + W - SegX - 20, 32, FPal.TextMuted);
 end;
 
 procedure TZSnapMainForm.PaintMCP(D: TDrawEngine);
@@ -1399,7 +1489,8 @@ begin
       Result := P;
 end;
 
-function TZSnapMainForm.RunOverlay(out Kind: TSnapResultKind): TMRaster;
+function TZSnapMainForm.RunOverlay(out Kind: TSnapResultKind;
+  out AnimRect: Windows.TRect): TMRaster;
 var
   Shot: TMRaster;
   V: Windows.TRect;
@@ -1407,6 +1498,7 @@ var
 begin
   Result := nil;
   Kind := srNone;
+  FillChar(AnimRect, SizeOf(AnimRect), 0);
   if FInCapture then Exit;
   FInCapture := True;
   try
@@ -1420,6 +1512,7 @@ begin
       Shot := nil; // owned by overlay from now on
       Ovl.ShowModal;
       Kind := Ovl.ResultKind;
+      AnimRect := Ovl.ResultRect;
       Result := Ovl.ResultRaster;
       Ovl.ResultRaster := nil;
     finally
@@ -1430,10 +1523,90 @@ begin
   end;
 end;
 
+procedure TZSnapMainForm.DoAnimCapture(const AnimRect: Windows.TRect; ARestoreMain: Boolean);
+var
+  Opt: TSnapAnimOptions;
+  Rec: TSnapAnimRecorder;
+  Hud: TZSnapRecForm;
+  OutPath, FileName, Msg: string;
+  WasHidden: Boolean;
+  N: Integer;
+  Dir: string;
+begin
+  if (AnimRect.Right <= AnimRect.Left) or (AnimRect.Bottom <= AnimRect.Top) then Exit;
+  WasHidden := not ARestoreMain;
+  if Visible then Hide;
+  Opt := SnapAnimDefaultOptions;
+  Opt.FPS := EnsureRange(FSettings.GifFps, 1, 30);
+  Opt.MaxSeconds := EnsureRange(FSettings.GifMaxSeconds, 1, 600);
+  Opt.Colors := EnsureRange(FSettings.GifColors, 2, 256);
+  case FSettings.GifBackend of
+    gbDXGI: Opt.Backend := sabDXGI;
+    gbGDI: Opt.Backend := sabGDI;
+  else
+    Opt.Backend := sabAuto;
+  end;
+
+  Dir := FSettings.SaveDir;
+  SnapEnsureDir(Dir);
+  FileName := 'ZSnap_Anim_' + FormatDateTime('yyyymmdd_hhnnss', Now) + '.gif';
+  OutPath := IncludeTrailingPathDelimiter(Dir) + FileName;
+  N := 1;
+  while FileExists(OutPath) do
+    begin
+      Inc(N);
+      FileName := 'ZSnap_Anim_' + FormatDateTime('yyyymmdd_hhnnss', Now) +
+        '_' + IntToStr(N) + '.gif';
+      OutPath := IncludeTrailingPathDelimiter(Dir) + FileName;
+    end;
+
+  Msg := '';
+  Rec := TSnapAnimRecorder.Create(AnimRect, Opt, OutPath);
+  Hud := TZSnapRecForm.Create(Application);
+  try
+    if not Rec.Start then
+      begin
+        ShowToast('动图录制启动失败：' + Rec.LastError);
+        Repaint;
+        Exit;
+      end;
+    Hud.StartRecording(Rec, Types.Rect(AnimRect.Left, AnimRect.Top,
+      AnimRect.Right, AnimRect.Bottom));
+    if Hud.ErrorText = '' then
+        Hud.ShowModal;
+    if Hud.WasSaved then
+      begin
+        Msg := '已保存动图：' + ExtractFileName(Hud.SavedFile) + ' · ' +
+          IntToStr(Hud.SavedFrames) + ' 帧 · ' +
+          SnapAnimBackendText(Hud.SavedBackend);
+      end
+    else if Hud.ErrorText <> '' then
+        Msg := '动图录制失败：' + Hud.ErrorText;
+  finally
+    Hud.Free;
+    Rec.Free;
+  end;
+  if not WasHidden then
+    begin
+      Show;
+      BringToFront;
+      if Msg <> '' then ShowToast(Msg);
+      Repaint;
+    end
+  else if Msg <> '' then
+    begin
+      try
+        TrayIcon.Hint := 'Z-Snap 动图 — ' + Msg;
+      except
+      end;
+    end;
+end;
+
 procedure TZSnapMainForm.DoCaptureAction;
 var
   R: TMRaster;
   Kind: TSnapResultKind;
+  AnimRect: Windows.TRect;
   Item: TSnapHistoryItem;
   Saved, Msg: string;
   Pin: TZSnapPinForm;
@@ -1441,7 +1614,7 @@ var
 begin
   WasHidden := not Visible;
   try
-    R := RunOverlay(Kind);
+    R := RunOverlay(Kind, AnimRect);
   except
     on E: Exception do
       begin
@@ -1450,6 +1623,12 @@ begin
         Exit;
       end;
   end;
+  if Kind = srAnim then
+    begin
+      if R <> nil then R.Free;
+      DoAnimCapture(AnimRect, not WasHidden);
+      Exit;
+    end;
   if (R = nil) or (Kind = srNone) then
     begin
       if R <> nil then R.Free;
@@ -1523,11 +1702,12 @@ procedure TZSnapMainForm.HandleMCPCaptureRequest;
 var
   R: TMRaster;
   Kind: TSnapResultKind;
+  AnimRect: Windows.TRect;
   Item: TSnapHistoryItem;
 begin
   R := nil;
   try
-    R := RunOverlay(Kind);
+    R := RunOverlay(Kind, AnimRect);
     if (R <> nil) and (Kind <> srNone) then
       begin
         SnapHistoryAdd(R, 'mcp:region', Item, FSettings.HistoryLimit);
@@ -1700,6 +1880,30 @@ begin
       SnapSettingsSave(FSettings);
       ApplyTheme;
       ShowToast('界面主题已更新');
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_GIF_FPS_BASE) and (Cmd < CMD_GIF_FPS_BASE + 4) then
+    begin
+      FSettings.GifFps := GifFpsTable[Cmd - CMD_GIF_FPS_BASE];
+      SnapSettingsSave(FSettings);
+      ShowToast('动图帧率：' + IntToStr(FSettings.GifFps) + ' fps');
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_GIF_COLOR_BASE) and (Cmd < CMD_GIF_COLOR_BASE + 3) then
+    begin
+      FSettings.GifColors := GifColorTable[Cmd - CMD_GIF_COLOR_BASE];
+      SnapSettingsSave(FSettings);
+      ShowToast('动图色彩：' + IntToStr(FSettings.GifColors) + ' 色');
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_GIF_BACKEND_BASE) and (Cmd < CMD_GIF_BACKEND_BASE + 3) then
+    begin
+      FSettings.GifBackend := TSnapGifBackend(Cmd - CMD_GIF_BACKEND_BASE);
+      SnapSettingsSave(FSettings);
+      ShowToast('动图捕获引擎：' + GifBackendCaps[Cmd - CMD_GIF_BACKEND_BASE]);
       Repaint;
       Exit;
     end;

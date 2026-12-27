@@ -19,7 +19,7 @@ uses
   Z.Snap.GDIText, Z.Snap.UI;
 
 type
-  TSnapResultKind = (srNone, srCopy, srSave, srPin);
+  TSnapResultKind = (srNone, srCopy, srSave, srPin, srAnim);
 
   TZSnapOverlayForm = class(TForm)
     Surface: TImage;
@@ -102,6 +102,7 @@ type
   public
     ResultKind: TSnapResultKind;
     ResultRaster: TMRaster;
+    ResultRect: Windows.TRect;
     procedure Prepare(Shot: TMRaster; const OrgX, OrgY: Integer);
     procedure Repaint;
   end;
@@ -123,6 +124,7 @@ const
   CMD_COPY = 351;
   CMD_SAVE = 352;
   CMD_PIN = 353;
+  CMD_ANIM = 354;
   ColorTable: array[0..5] of Cardinal = (
     $FFE5484D, $FFF76B15, $FFFFD60A, $FF30A46C, $FF0090FF, $FFFFFFFF);
   SizeTable: array[0..2] of Double = (2.5, 4.5, 7.5);
@@ -161,6 +163,7 @@ begin
   FH := Shot.Height;
   FSel := Types.Rect(0, 0, 0, 0);
   FHasSel := False;
+  FillChar(ResultRect, SizeOf(ResultRect), 0);
   FDragMode := 0;
   FMouse := Types.Point(FW div 2, FH div 2);
   FTool := stMove;
@@ -361,6 +364,20 @@ begin
       FHasSel := True;
     end;
   ClampSelection;
+  if Kind = srAnim then
+    begin
+      // Animated capture records the live desktop region, not the frozen
+      // annotated image; hand the selection rectangle back to the hub in
+      // virtual-desktop coordinates.
+      ResultRect.Left := FSel.Left + FOrgX;
+      ResultRect.Top := FSel.Top + FOrgY;
+      ResultRect.Right := FSel.Right + FOrgX;
+      ResultRect.Bottom := FSel.Bottom + FOrgY;
+      if ResultRaster <> nil then FreeAndNil(ResultRaster);
+      ResultKind := srAnim;
+      Close;
+      Exit;
+    end;
   R := SnapFlatten(FShot, FSel.Left, FSel.Top, FSel.Right - FSel.Left,
     FSel.Bottom - FSel.Top, FShapes, FShapeCount, FText);
   if ResultRaster <> nil then FreeAndNil(ResultRaster);
@@ -494,7 +511,7 @@ begin
 
   Total := 8 + 8 * BtnW + 7 * Gap + SepW + Gap * 2 + 2 * BtnW + Gap +
     SepW + Gap * 2 + 6 * ColorW + 5 * 2 + Gap + SepW + Gap * 2 + 3 * SizeW + 2 * 2 +
-    Gap + SepW + Gap * 2 + BtnW + Gap + 88 + Gap + BtnW + Gap + BtnW + 8;
+    Gap + SepW + Gap * 2 + BtnW + Gap + 70 + Gap + 88 + Gap + BtnW + Gap + BtnW + 8;
 
   X := FSel.Left + (SW - Total) * 0.5;
   if X < 8 then X := 8;
@@ -545,6 +562,8 @@ begin
   X := X + SepW;
   AddBar(CMD_CANCEL, X, Y, BtnW, BtnW, icClose, '取消 Esc');
   X := X + BtnW + Gap;
+  AddBar(CMD_ANIM, X, Y - 1, 70, 36, icGif, '录制动图 GIF Ctrl+G');
+  X := X + 70 + Gap;
   AddBar(CMD_COPY, X, Y - 1, 88, 36, icCopy, '复制到剪贴板 Enter');
   X := X + 88 + Gap;
   AddBar(CMD_SAVE, X, Y, BtnW, BtnW, icSave, '保存 Ctrl+S');
@@ -759,6 +778,18 @@ begin
           Active := FColorIdx = Cmd - CMD_COLOR_BASE;
       if (Cmd >= CMD_SIZE_BASE) and (Cmd < CMD_SIZE_BASE + 3) then
           Active := FSizeIdx = Cmd - CMD_SIZE_BASE;
+      if Cmd = CMD_ANIM then
+        begin
+          // animated GIF recording pill: warm red so it stands apart from copy
+          Col := ZHex('#E5484D');
+          if Hover then Col := ZHex('#F26368');
+          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col);
+          ZDrawIcon(D, icGif, R.Left + 17, (R.Top + R.Bottom) / 2, 15,
+            DEColor(1, 1, 1, 1), 1.7);
+          ZTextL(D, FText, '动图', 12.5, R.Left + 29, (R.Top + R.Bottom) / 2 - 8.5,
+            DEColor(1, 1, 1, 1));
+          Continue;
+        end;
       if Cmd = CMD_COPY then
         begin
           // primary action pill
@@ -911,6 +942,7 @@ begin
             CMD_REDO: begin RedoShape; Repaint; Exit; end;
             CMD_CANCEL: begin CancelOverlay; Exit; end;
             CMD_COPY: begin FinishOverlay(srCopy); Exit; end;
+            CMD_ANIM: begin FinishOverlay(srAnim); Exit; end;
             CMD_SAVE: begin FinishOverlay(srSave); Exit; end;
             CMD_PIN: begin FinishOverlay(srPin); Exit; end;
           end;
@@ -1244,6 +1276,12 @@ begin
         begin
           RedoShape;
           Repaint;
+          Key := 0;
+        end;
+    VK_G:
+      if ssCtrl in Shift then
+        begin
+          if FHasSel then FinishOverlay(srAnim);
           Key := 0;
         end;
   end;

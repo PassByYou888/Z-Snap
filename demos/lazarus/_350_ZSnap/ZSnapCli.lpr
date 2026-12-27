@@ -11,7 +11,7 @@ program zsnap_cli;
 
 uses
   Windows, SysUtils, Classes, Math,
-  Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.Snap.Types, Z.Snap.Core, Z.Snap.MCP;
+  Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.Snap.Types, Z.Snap.Core, Z.Snap.MCP, Z.Snap.Anim;
 
 var
   Core: TZSnapMCPCore;
@@ -32,6 +32,14 @@ begin
   WriteLn('  zsnap-cli --capture-rect x,y,w,h  capture a screen rectangle');
   WriteLn('  zsnap-cli --out <path>            write the capture to <path> (.png/.jpg/.webp)');
   WriteLn('  zsnap-cli --no-history            with --capture*: do not add to the history index');
+  WriteLn('  zsnap-cli --gif [N]               record an animated GIF of the virtual desktop or monitor N');
+  WriteLn('  zsnap-cli --rect x,y,w,h          region for --gif (virtual-desktop pixels)');
+  WriteLn('  zsnap-cli --seconds <s>           --gif duration, default 5 (max 600)');
+  WriteLn('  zsnap-cli --fps <n>               --gif frame rate, default 12');
+  WriteLn('  zsnap-cli --colors <n>            --gif palette size 64/128/256, default 256');
+  WriteLn('  zsnap-cli --backend auto|dxgi|gdi --gif capture engine (default auto: DXGI then GDI)');
+  WriteLn('  zsnap-cli --gif --out <path.gif>  write animated GIF');
+  WriteLn('  zsnap-cli --monitors              list monitors (index, bounds, primary flag)');
   WriteLn('  zsnap-cli --version');
   WriteLn('  zsnap-cli --help');
 end;
@@ -130,6 +138,147 @@ begin
   if (OutPath = '') and (not Ok) then ;
 end;
 
+procedure RunMonitors;
+var
+  I, C: Integer;
+  R: Windows.TRect;
+begin
+  C := SnapMonitorCount;
+  WriteLn('monitors=' + IntToStr(C));
+  for I := 0 to C - 1 do
+    begin
+      R := SnapMonitorRect(I);
+      WriteLn(Format('monitor %d: x=%d y=%d w=%d h=%d primary=%d', [I + 1, R.Left, R.Top,
+        R.Right - R.Left, R.Bottom - R.Top, Ord(SnapMonitorIsPrimary(I))]));
+    end;
+end;
+
+function FileBytes(const P: string): Int64;
+var
+  FS: TFileStream;
+begin
+  Result := 0;
+  if not FileExists(P) then Exit;
+  try
+    FS := TFileStream.Create(P, fmOpenRead or fmShareDenyNone);
+    try
+      Result := FS.Size;
+    finally
+      FS.Free;
+    end;
+  except
+    Result := 0;
+  end;
+end;
+
+procedure RunGif;
+var
+  R: Windows.TRect;
+  Opt: TSnapAnimOptions;
+  Rec: TSnapAnimRecorder;
+  S, BackArg: string;
+  N, Sec, Fps, Colors, MonIdx: Integer;
+  Backend: TSnapGifBackend;
+  Ok: Boolean;
+  StartTick, NextTick: QWord;
+begin
+  SnapEnableDPIAwareness;
+  R := SnapVirtualScreen;
+  Sec := 5;
+  Fps := 12;
+  Colors := 256;
+  Backend := gbAuto;
+  S := ArgAfter('--seconds');
+  if S <> '' then Sec := StrToIntDef(S, 5);
+  S := ArgAfter('--fps');
+  if S <> '' then Fps := StrToIntDef(S, 12);
+  S := ArgAfter('--colors');
+  if S <> '' then Colors := StrToIntDef(S, 256);
+  BackArg := LowerCase(ArgAfter('--backend'));
+  if BackArg = 'dxgi' then Backend := gbDXGI
+  else if BackArg = 'gdi' then Backend := gbGDI;
+  Sec := EnsureRange(Sec, 1, 600);
+  Fps := EnsureRange(Fps, 1, 30);
+  Colors := EnsureRange(Colors, 2, 256);
+  if FindArg('--rect') > 0 then
+    begin
+      Arg := ArgAfter('--rect') + ',';
+      try
+        Tmp := Copy(Arg, 1, Pos(',', Arg) - 1); Arg := Copy(Arg, Pos(',', Arg) + 1, MaxInt);
+        R.Left := StrToInt(Tmp);
+        Tmp := Copy(Arg, 1, Pos(',', Arg) - 1); Arg := Copy(Arg, Pos(',', Arg) + 1, MaxInt);
+        R.Top := StrToInt(Tmp);
+        Tmp := Copy(Arg, 1, Pos(',', Arg) - 1); Arg := Copy(Arg, Pos(',', Arg) + 1, MaxInt);
+        SelW := StrToInt(Tmp);
+        SelH := StrToInt(Copy(Arg, 1, Pos(',', Arg) - 1));
+        R.Right := R.Left + SelW;
+        R.Bottom := R.Top + SelH;
+      except
+        WriteLn('invalid --rect');
+        ExitCode := 2;
+        Exit;
+      end;
+    end
+  else
+    begin
+      Mode := ArgAfter('--gif');
+      if TryStrToInt(Mode, MonIdx) and (MonIdx >= 1) and (MonIdx <= SnapMonitorCount) then
+          R := SnapMonitorRect(MonIdx - 1);
+    end;
+  Opt := SnapAnimDefaultOptions;
+  Opt.FPS := Fps;
+  Opt.MaxSeconds := Sec;
+  Opt.Colors := Colors;
+  case Backend of
+    gbDXGI: Opt.Backend := sabDXGI;
+    gbGDI: Opt.Backend := sabGDI;
+  else
+    Opt.Backend := sabAuto;
+  end;
+  OutPath := ArgAfter('--out');
+  if OutPath = '' then
+      OutPath := IncludeTrailingPathDelimiter(SnapDefaultSaveDir) +
+        'ZSnap_Anim_' + FormatDateTime('yyyymmdd_hhnnss', Now) + '.gif';
+  Rec := TSnapAnimRecorder.Create(R, Opt, OutPath);
+  try
+    if not Rec.Start then
+      begin
+        WriteLn('gif failed: ' + Rec.LastError);
+        ExitCode := 2;
+        Exit;
+      end;
+    StartTick := GetTickCount64;
+    NextTick := StartTick;
+    Ok := True;
+    repeat
+      if not Rec.CaptureNext then
+        begin
+          Ok := False;
+          Break;
+        end;
+      Inc(NextTick, Max(1, 1000 div Fps));
+      if NextTick > GetTickCount64 then
+          Sleep(NextTick - GetTickCount64);
+    until GetTickCount64 - StartTick >= QWord(Sec) * 1000;
+    if Ok and Rec.Finish then
+      begin
+        WriteLn('gif=' + OutPath);
+        WriteLn('frames=' + IntToStr(Rec.FrameCount));
+        WriteLn('backend=' + SnapAnimBackendText(Rec.BackendUsed));
+        WriteLn(Format('size=%dx%d', [R.Right - R.Left, R.Bottom - R.Top]));
+        WriteLn('bytes=' + IntToStr(FileBytes(OutPath)));
+        WriteLn('elapsed_ms=' + IntToStr(Rec.ElapsedMs));
+      end
+    else
+      begin
+        WriteLn('gif failed: ' + Rec.LastError);
+        ExitCode := 2;
+      end;
+  finally
+    Rec.Free;
+  end;
+end;
+
 begin
   if FindArg('--version') > 0 then
     begin
@@ -144,6 +293,16 @@ begin
   if FindArg('--stdio') > 0 then
     begin
       RunStdio;
+      Exit;
+    end;
+  if FindArg('--monitors') > 0 then
+    begin
+      RunMonitors;
+      Exit;
+    end;
+  if FindArg('--gif') > 0 then
+    begin
+      RunGif;
       Exit;
     end;
   if (FindArg('--capture') > 0) or (FindArg('--capture-rect') > 0) then

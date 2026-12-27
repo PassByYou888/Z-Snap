@@ -135,6 +135,7 @@ begin
       Exit;
     end;
 
+  SnapEnableDPIAwareness;
   RequireDerivedFormResource := True;
   Application.Scaled := True;
   Application.Initialize;
