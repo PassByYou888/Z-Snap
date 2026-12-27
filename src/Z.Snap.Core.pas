@@ -28,6 +28,7 @@ function SnapDefaultSaveDir: string;
 function SnapSettingsPath: string;
 function SnapSettingsLoad: TSnapSettings;
 procedure SnapSettingsSave(const S: TSnapSettings);
+procedure SnapEnableDPIAwareness;
 function SnapVirtualScreen: Windows.TRect;
 function SnapMonitorCount: Integer;
 function SnapMonitorRect(Index: Integer): Windows.TRect;
@@ -234,6 +235,15 @@ begin
           if K = 'HistoryLimit' then Result.HistoryLimit := EnsureRange(StrToIntDef(V, 120), 10, 2000);
           if K = 'MCPPort' then Result.MCPPort := EnsureRange(StrToIntDef(V, C_ZSnap_MCP_HTTP_PORT), 1024, 65535);
           if K = 'MCPToken' then Result.MCPToken := V;
+          if K = 'GifFps' then Result.GifFps := EnsureRange(StrToIntDef(V, 12), 1, 30);
+          if K = 'GifMaxSeconds' then Result.GifMaxSeconds := EnsureRange(StrToIntDef(V, 30), 1, 600);
+          if K = 'GifColors' then Result.GifColors := EnsureRange(StrToIntDef(V, 256), 2, 256);
+          if K = 'GifBackend' then
+            begin
+              if SameText(V, 'dxgi') then Result.GifBackend := gbDXGI
+              else if SameText(V, 'gdi') then Result.GifBackend := gbGDI
+              else Result.GifBackend := gbAuto;
+            end;
           if K = 'ThemeOpt' then
             begin
               if V = 'light' then Result.ThemeOpt := tmLight
@@ -267,6 +277,15 @@ begin
     L.Add('HistoryLimit=' + IntToStr(S.HistoryLimit));
     L.Add('MCPPort=' + IntToStr(S.MCPPort));
     L.Add('MCPToken=' + S.MCPToken);
+    L.Add('GifFps=' + IntToStr(EnsureRange(S.GifFps, 1, 30)));
+    L.Add('GifMaxSeconds=' + IntToStr(EnsureRange(S.GifMaxSeconds, 1, 600)));
+    L.Add('GifColors=' + IntToStr(EnsureRange(S.GifColors, 2, 256)));
+    case S.GifBackend of
+      gbDXGI: L.Add('GifBackend=dxgi');
+      gbGDI: L.Add('GifBackend=gdi');
+    else
+      L.Add('GifBackend=auto');
+    end;
     case S.ThemeOpt of
       tmLight: L.Add('ThemeOpt=light');
       tmDark: L.Add('ThemeOpt=dark');
@@ -280,6 +299,45 @@ begin
 end;
 
 { ---- monitors & capture ---- }
+
+procedure SnapEnableDPIAwareness;
+type
+  TSetProcessDpiAwarenessContextFn = function(Value: THandle): BOOL; stdcall;
+  TSetProcessDpiAwarenessFn = function(Value: Integer): HResult; stdcall;
+  TSetProcessDPIAwareFn = function: BOOL; stdcall;
+var
+  User32, Shcore: HMODULE;
+  P: Pointer;
+begin
+  // Per-monitor v2 keeps GDI, DXGI Desktop Duplication, window coordinates and
+  // captured pixels in the same physical coordinate space on HiDPI setups.
+  User32 := GetModuleHandleW('user32.dll');
+  if User32 <> 0 then
+    begin
+      P := GetProcAddress(User32, 'SetProcessDpiAwarenessContext');
+      if Assigned(P) then
+        if TSetProcessDpiAwarenessContextFn(P)(THandle(-4)) then Exit;
+    end;
+  Shcore := LoadLibraryW('shcore.dll');
+  if Shcore <> 0 then
+    begin
+      P := GetProcAddress(Shcore, 'SetProcessDpiAwareness');
+      if Assigned(P) then
+        if TSetProcessDpiAwarenessFn(P)(2) >= 0 then
+          begin
+            FreeLibrary(Shcore);
+            Exit;
+          end;
+      FreeLibrary(Shcore);
+    end;
+  if User32 <> 0 then
+    begin
+      P := GetProcAddress(User32, 'SetProcessDPIAware');
+      if Assigned(P) then
+          TSetProcessDPIAwareFn(P)();
+    end;
+end;
+
 
 function SnapVirtualScreen: Windows.TRect;
 begin

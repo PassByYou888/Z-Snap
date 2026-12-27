@@ -16,11 +16,11 @@ uses
   Z.Core, Z.Geometry2D, Z.MemoryRaster;
 
 const
-  C_ZSnap_VERSION = '1.0.0';
+  C_ZSnap_VERSION = '1.1.0';
   C_ZSnap_APP = 'Z-Snap';
   C_ZSnap_MCP_SERVER = 'zsnap-mcp';
   C_ZSnap_MCP_PROTOCOL = '2025-06-18';
-  C_ZSnap_MCP_VERSION = '1.0.0';
+  C_ZSnap_MCP_VERSION = '1.1.0';
   C_ZSnap_MCP_HTTP_PORT = 19893;
   C_ZSnap_MCP_HTTP_PATH = '/mcp';
   C_ZSnap_HOTKEY_DEFAULT_INDEX = 0;
@@ -31,6 +31,7 @@ type
   TSnapShapeKind = (skRect, skEllipse, skArrow, skPen, skMarker, skMosaic, skText);
   TSnapSaveFormat = (sfPNG, sfJPEG, sfWebP);
   TSnapThemeOpt = (tmSystem, tmLight, tmDark);
+  TSnapGifBackend = (gbAuto, gbDXGI, gbGDI);
 
   TSnapShape = class
   public
@@ -60,6 +61,10 @@ type
     HistoryLimit: Integer;
     MCPPort: Integer;
     MCPToken: string;
+    GifFps: Integer;
+    GifMaxSeconds: Integer;
+    GifColors: Integer;
+    GifBackend: TSnapGifBackend;
   end;
 
   TSnapHistoryItem = record
@@ -176,6 +181,10 @@ begin
   Result.HistoryLimit := C_ZSnap_HISTORY_LIMIT_DEFAULT;
   Result.MCPPort := C_ZSnap_MCP_HTTP_PORT;
   Result.MCPToken := '';
+  Result.GifFps := 12;
+  Result.GifMaxSeconds := 30;
+  Result.GifColors := 256;
+  Result.GifBackend := gbAuto;
 end;
 
 function SnapColor(R, G, B: Byte; A: Byte): TRasterColor;

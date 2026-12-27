@@ -34,7 +34,7 @@ type
     icClose, icMinus, icFolder, icCopy, icSave, icPin, icTrash, icUndo, icRedo,
     icSelect, icRect, icEllipse, icArrow, icPen, icMarker, icMosaic, icText,
     icPlus, icMinusSmall, icCheck, icChevronLeft, icChevronRight, icEye,
-    icSpark, icBrush, icClock);
+    icSpark, icBrush, icClock, icGif);
 
 function ZSPalette(Dark: Boolean): TZSPalette;
 function ZHex(const HexRGB: string; A: Single = 1.0): TDEColor;
@@ -606,6 +606,16 @@ begin
         OCX(12, 12, 8.6);
         Ln(12, 12, 12, 7.2);
         Ln(12, 12, 15.4, 14.2);
+      end;
+    icGif:
+      begin
+        // film frame with a play triangle
+        OBx(3.5, 5, 17, 14);
+        Ln(7, 5, 7, 19);
+        Ln(17, 5, 17, 19);
+        Ln(7, 9.2, 5.2, 9.2); Ln(7, 12, 5.2, 12); Ln(7, 14.8, 5.2, 14.8);
+        Ln(17, 9.2, 18.8, 9.2); Ln(17, 12, 18.8, 12); Ln(17, 14.8, 18.8, 14.8);
+        Poly([10.2, 8.8, 10.2, 15.2, 15.2, 12]);
       end;
   end;
 end;
