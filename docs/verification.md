@@ -133,3 +133,27 @@
 - 取消路径：框选 → 「编辑」→ 关闭 PaintFE 窗口（`WM_CLOSE`）→ PaintFE 0.2 s 内退出；Z-Snap 主窗恢复，无 `paintfe` 条目，原截图落库保留，临时编辑文件清空。
 - 历史编辑路径：历史页选中卡片 → 「编辑」→ PaintFE 打开该历史图 → 按 B 画两笔 → `Ctrl + Enter`：PaintFE 0.2 s 内退出，同一条历史记录原地更新（ID 不变、时间刷新、大小 61,883 B → 66,156 B、SHA-256 变化），条目数量不变、无新增副本，缩略图刷新。
 - 备注：PaintFE 冷启动首 1–1.5 s 窗口标题为 `Untitled-1`，随后切到 `edit_*_in.png`；宿主按进程退出轮询，不依赖标题。自动化连续发送两次 `Ctrl + Enter` 更稳健（画笔落笔后立即发送首键在自动化环境偶有丢失，正常交互无影响）。
+
+## 12. 2.2.0 Z-Shotcut-LF 视频编辑器宿主往返验证
+
+### 构建与环境
+
+- `lazbuild ZSnap.lpi --build-mode=Release` 与 `lazbuild zsnap-cli.lpi --build-mode=Release` 均通过；新增 `Shotcut.Video.Host.pas`、`Z.Shotcut.LF.Client.pas`、`lingofuse_import.pas`、`lingofuse_helper.pas` 编译链接正常，`Binary/ZSnap.exe` 15,166,464 B。
+- 运行时依赖 `LingoFuse64.dll`（2,925,056 B）、`z_ipc_64.dll`（258,048 B）、`mimalloc64.dll`（191,488 B）、`mimalloc-redirect.dll`（60,416 B）随包放在 `ZSnap.exe` 同目录；便携包与安装包均由脚本/脚本条目收集。
+- Z-Shotcut-LF 使用其 Windows x64 便携包 `Z-Shotcut-LF-Portable\app\shotcut.exe`（26.12.28，13,477,903 B）；测试通过环境变量 `ZSNAP_SHOTCUT_EXE` 指向该 exe，未修改用户默认 Shotcut 配置（宿主使用独立 `%APPDATA%\Z-Snap\shotcut_appdata`）。
+
+### 确认导出路径（端到端真实 GUI）
+
+- 启动 `ZSnap.exe --edit-video <样例 clipA.mp4>` → 点底部「高级编辑…」→ Z-Snap 隐藏并启动 `shotcut.exe --lf-service --lf-endpoint ipc:shotcut_zsnap_<pid>_<tick> --lf-app Shotcut --noupgrade --appdata %APPDATA%\Z-Snap\shotcut_appdata`。
+- 首次冷启动约 9.5 s 出现「视频编辑器 - Z-Shotcut-LF」窗口；服务先注册、编辑器后就绪期间宿主自动轮询 `edit`（遇到 `unavailable / still starting` 每 500 ms 重试，最长 90 s）。
+- 通过 UIAutomation 点「完成并导出并返回 (Ctrl+Enter)」：服务返回 `ok=true, data.completed=true, data.status=completed`，导出 `clipA_shotcut_20261228_044040.mp4`（190,668 B）与项目 `clipA_shotcut_20261228_044040.mlt`（6,596 B）；Z-Shotcut-LF 退出，Z-Snap 视频编辑窗恢复并把标题/当前视频更新为 `Z-Snap Video Editor - clipA_shotcut_20261228_044040.mp4`，面板提示「已应用 Z-Shotcut-LF 编辑结果」。
+
+### 取消路径（端到端真实 GUI）
+
+- 再次启动 `--edit-video clipA.mp4` →「高级编辑…」→ Z-Shotcut-LF 窗口就绪后点「取消」：服务返回 `ok=true, data.cancelled=true, data.status=cancelled`；Z-Shotcut-LF 退出，Z-Snap 标题保持 `Z-Snap Video Editor - clipA.mp4`，目录无新增 `_shotcut_` 导出与项目文件，面板提示「已取消 Z-Shotcut-LF 编辑，保留原视频」。
+
+### 设置页与回归
+
+- 设置页滚动到底部可见「视频编辑器」卡片：未配置时显示「未配置 · 点击「选择…」指定 Z-Shotcut-LF 的 shotcut.exe（便携版 app 目录）」；右侧「选择…」「自动探测」按钮可用；下排同一位置展示 PaintFE 编辑器与视频编辑器两张卡片，文字与按钮无越界。
+- 修复测试中发现的提示行越界：提示文字改用面板裁剪区并截断超长错误信息；最终截图中「提示：已应用 Z-Shotcut-LF 编辑结果」「提示：已取消 Z-Shotcut-LF 编辑，保留原视频」均完整显示在输出参数卡片内。
+- 宿主编译/打包注意：FPC `TProcess.Environment` 不可只写 `PATH` 一项（会覆盖整个环境块导致 Shotcut 内 `LF_LoadLibrary` 失败），最终实现继承父进程环境，不修改环境块。

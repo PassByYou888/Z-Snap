@@ -4,7 +4,7 @@
 
 - Repositories: <https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - License: GPL-3.0-or-later (Copyright (C) 2026 老张 / PassByYou888)
-- Version: v2.1.0 (Windows 10 / 11 x64)
+- Version: v2.2.0 (Windows 10 / 11 x64)
 
 ![Z-Snap workbench (dark)](demos/screenshots/main_history_selected_dark.png)
 
@@ -15,6 +15,7 @@
 - **Hotkey-first workflow.** Default active hotkey `Alt + A` (four presets with automatic conflict fallback). Drag outside the selection to reselect, drag inside to move, eight handles to resize.
 - **Nine annotation tools with object editing.** Rectangle, ellipse, arrow, straight line, freehand pen, highlighter marker, mosaic and inline text (native editor with full IME support). Annotations stay editable after drawing: pick any object with the move tool, drag endpoint handles (arrow / line / highlighter) or eight bounding-box handles (rect / ellipse / text / mosaic / pen), drag inside to move, press `Delete` to remove, and click a colour or stroke-width swatch to restyle the selected object. Six colors, three stroke widths, full-snapshot undo / redo (`Ctrl + Z` / `Ctrl + Y`).
 - **External PaintFE-LF editing with one-click return.** Click the purple **编辑** button in the toolbar or the Edit action on a history card to open the capture in Z-stack PaintFE-LF; press **完成并返回** (`Ctrl + Enter`) there and Z-Snap receives the exported image automatically (history item replaced, or a new edited capture added and copied / autosaved). Cancelling keeps the original untouched.
+- **External Z-Shotcut-LF video editing with one-click return.** The timeline editor's **高级编辑…** button hands the current video to the Z-stack video editor Z-Shotcut-LF for multi-track editing, filters, transitions, audio and precise cuts. Press **完成并导出并返回** (`Ctrl + Enter`) in Z-Shotcut-LF and Z-Snap reloads the exported video into its timeline; cancelling keeps the original. Configure `shotcut.exe` in Settings → 视频编辑器, via `ZSNAP_SHOTCUT_EXE`, or by placing the portable package next to `ZSnap.exe` (`Shotcut\` or `Z-Shotcut-LF-Portable\app\`). The host bridge uses LingoFuse; `LingoFuse64.dll`, `z_ipc_64.dll`, `mimalloc64.dll` and `mimalloc-redirect.dll` ship with Z-Snap.
 - **Complete output actions.** `Enter` copies (with history), `Ctrl + S` saves PNG / JPEG / WebP, `Ctrl + Shift + Enter` pins the capture on top as a floating window; double-click copies.
 - **Local history workbench.** Lazy thumbnail grid, card actions (PaintFE edit, copy, pin, save as, reveal in folder, delete), clear all, depth settings.
 - **Three-state theme.** System / Light / Dark, live-applied.
@@ -44,7 +45,7 @@ After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floa
 
 ## Quick start
 
-1. Download `ZSnap-2.1.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.1.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
+1. Download `ZSnap-2.2.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.2.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
 2. Extract and run `ZSnap.exe` next to `zsnap-cli.exe` and `zsnap.ico`.
 3. Press `Alt + A` (or whichever preset is shown as active) and start capturing.
 

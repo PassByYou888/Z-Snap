@@ -2,6 +2,18 @@
 
 本项目遵循语义化版本；版本号与 `src/Z.Snap.Types.pas` 的 `C_ZSnap_VERSION` 保持一致。
 
+## v2.2.0（2026-12-28）Z-Shotcut-LF 视频编辑器接入：高级编辑并载回
+
+### 新增
+
+- **Z-Shotcut-LF 宿主编辑器对接**：
+  - 新增宿主桥接单元 `src/Shotcut.Video.Host.pas`：按设置路径 → `ZSNAP_SHOTCUT_EXE` → `ZSnap.exe` 同目录 `Shotcut\` / 兄弟目录 `Z-Shotcut-LF-Portable\app\` 等顺序解析 `shotcut.exe`；以独立 `--lf-service --lf-endpoint ipc:shotcut_zsnap_<pid>_<tick>` 与隔离 `--appdata` 启动 Z-Shotcut-LF，轮询等待编辑器就绪（容忍服务先于主窗注册）后调用 LingoFuse `edit`；确认导出后返回输出路径，取消返回 `cancelled`，结束自动 `shutdown` 并回收进程。
+  - 随仓库加入 Z 系公开的 Pascal 客户端单元 `Z.Shotcut.LF.Client.pas`、`lingofuse_import.pas`、`lingofuse_helper.pas`，运行时随包分发 `LingoFuse64.dll`、`z_ipc_64.dll`、`mimalloc64.dll`、`mimalloc-redirect.dll`。
+  - 视频/时间线编辑器底部新增「高级编辑…」按钮（非忙碌及导出完成状态均可用）：打开 Z-Shotcut-LF 嵌入式编辑器；点「完成并导出并返回」或 `Ctrl+Enter` 后导出 `*_shotcut_<时间>.mp4` 并自动载回 Z-Snap 时间线（标题、时长、预览与导出参数全部刷新）；取消则保留原视频并在提示区显示「已取消 Z-Shotcut-LF 编辑，保留原视频」；失败给出截断后的错误提示。
+  - 设置页新增「视频编辑器」卡片：显示自动解析到的 `shotcut.exe` 路径，支持手动选择与自动探测；`TSnapSettings.ShotcutExe` 读写到 `settings.ini`。
+  - `ZSnap.exe --edit-video <file>` 启动路径同步读取 `ShotcutExe` 设置。
+- **打包**：便携包与安装包加入 4 个 LingoFuse 运行库；`scripts/build_release.ps1` 对新依赖做存在性校验并写入 QUICKSTART。
+
 ## v2.1.0（2026-12-28）矢量对象编辑 + PaintFE-LF 深度编辑一键返回
 
 ### 新增

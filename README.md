@@ -1,10 +1,10 @@
 # Z-Snap 截图
 
-**Windows 原生、全 Z 系自研的开源屏幕截图工具**：一键热键冻结全屏，拖拽框选，像素级放大镜取色，九类可编辑矢量标注一气呵成，复制 / 保存 / 固定贴图 / 本地历史 / MCP 服务全部内置；支持基于 DXGI 桌面复制的高效动图 GIF 录制、带系统声音的 H.264/H.265 视频录制与时间线编辑，并可把任意截图交给 Z 系开源图片编辑器 PaintFE-LF 深度编辑后一键返回。
+**Windows 原生、全 Z 系自研的开源屏幕截图工具**：一键热键冻结全屏，拖拽框选，像素级放大镜取色，九类可编辑矢量标注一气呵成，复制 / 保存 / 固定贴图 / 本地历史 / MCP 服务全部内置；支持基于 DXGI 桌面复制的高效动图 GIF 录制、带系统声音的 H.264/H.265 视频录制与时间线编辑，并可把任意截图交给 Z 系开源图片编辑器 PaintFE-LF 深度编辑后一键返回，也可把视频交给 Z 系开源视频编辑器 Z-Shotcut-LF 多轨剪辑后导出并载回。
 
 - 仓库主页：<https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - 许可协议：GPL-3.0-or-later（Copyright (C) 2026 老张 / PassByYou888）
-- 当前版本：v2.1.0（Windows 10 / 11 x64）
+- 当前版本：v2.2.0（Windows 10 / 11 x64）
 
 ![Z-Snap 主界面（深色）](demos/screenshots/main_history_selected_dark.png)
 
@@ -19,6 +19,7 @@
   - 九类标注：矩形、椭圆、箭头、直线、自由画笔、荧光笔、马赛克、文字；6 色 × 3 档线宽，`Ctrl + Z / Ctrl + Y` 撤销重做（覆盖几何与样式修改）。
   - 矢量对象可二次编辑：回到移动工具点选任意标注即可选中；箭头 / 直线 / 荧光笔显示两个端点圆柄，拖动可改长度与方向；矩形 / 椭圆 / 文字 / 马赛克 / 画笔显示包围盒与 8 个方形手柄，拖动可改大小；拖动对象内部整体移动，`Delete / Backspace` 删除；选中后点颜色或粗细按钮直接改该对象样式。
   - 截完图可点工具栏紫色「编辑」或在历史页点「编辑」，把当前画面交给 Z 系开源图片编辑器 PaintFE-LF 深度编辑；在编辑器中点「完成并返回」（`Ctrl + Enter`）后自动回到 Z-Snap 并应用结果（更新历史 / 新截图入库 / 复制 / 自动保存），取消编辑则保留原图。设置页可手动选择 PaintFE 路径，也会自动探测同目录 `PaintFE\PaintFE.exe`。
+  - 视频/时间线编辑器底部新增「高级编辑…」：把当前视频交给 Z 系开源视频编辑器 Z-Shotcut-LF 做多轨剪辑、滤镜、转场、音量与精确裁剪；在 Z-Shotcut-LF 点「完成并导出并返回」（`Ctrl + Enter`）后自动回到 Z-Snap 并把导出视频载入时间线继续简单编辑或导出，取消则保留原视频。设置页「视频编辑器」卡片可指定 Z-Shotcut-LF 便携版的 `shotcut.exe`，也可设环境变量 `ZSNAP_SHOTCUT_EXE`，或把便携版放到 `ZSnap.exe` 同目录 `Shotcut\` / 兄弟目录 `Z-Shotcut-LF-Portable\app\` 自动探测；宿主协议走 LingoFuse，随包分发 `LingoFuse64.dll`、`z_ipc_64.dll`、`mimalloc64.dll`、`mimalloc-redirect.dll`。
   - 文字标注使用原生内联编辑器，完整支持中文输入法候选与中英混排（不再自己处理按键，不再被 IME 截断）。
   - `Enter` 复制到剪贴板、`Ctrl + S` 另存为、`Ctrl + Shift + Enter` 固定为置顶贴图；在选区上双击可复制并关闭，无选区时双击直接全屏复制。
   - 动图录制：框选后点工具栏「动图」或按 `Ctrl + G`，实时录制选区为循环 GIF；优先使用 Windows 8+ 的 DXGI Desktop Duplication 硬件级桌面复制，老系统或不可用时自动回退 GDI BitBlt；多显示器按虚拟桌面坐标自动合成。
@@ -92,7 +93,7 @@
 
 ### 直接运行（推荐）
 
-1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-2.1.0-win64-portable.zip`，或下载 `ZSnap-Setup-2.1.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
+1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-2.2.0-win64-portable.zip`，或下载 `ZSnap-Setup-2.2.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
 2. 解压后双击 `ZSnap.exe`（与 `zsnap-cli.exe`、`zsnap.ico` 放在同一目录）。
 3. 按 `Alt + A`（若被占用会自动切换到可用预设，主界面左下角会显示当前生效热键）开始截图。
 

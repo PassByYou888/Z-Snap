@@ -1,6 +1,6 @@
 # Z-Snap MCP API 规范（MCP_API）
 
-> 服务名：`zsnap-mcp` ｜ 版本：`2.1.0` ｜ 协议版本：`2025-06-18` ｜ 传输：Streamable HTTP（`POST /mcp`）与 stdio（换行分隔 JSON-RPC）
+> 服务名：`zsnap-mcp` ｜ 版本：`2.2.0` ｜ 协议版本：`2025-06-18` ｜ 传输：Streamable HTTP（`POST /mcp`）与 stdio（换行分隔 JSON-RPC）
 
 ## 1. 接入方式
 
@@ -38,7 +38,7 @@ stdin / stdout 每行一条 JSON-RPC 消息。stdio 进程不持有交互悬浮�
 
 ## 2. 协议方法
 
-- `initialize`：返回 `protocolVersion`（回显客户端请求版本，缺省 `2025-06-18`）、`serverInfo: {name: "zsnap-mcp", version: "2.1.0"}`、`capabilities: {tools: {}}`。
+- `initialize`：返回 `protocolVersion`（回显客户端请求版本，缺省 `2025-06-18`）、`serverInfo: {name: "zsnap-mcp", version: "2.2.0"}`、`capabilities: {tools: {}}`。
 - `notifications/initialized`：通知，无响应体。
 - `tools/list`：返回 6 个工具的定义数组。
 - `tools/call`：`params.name` 必填，`params.arguments` 为对象；返回 `content` 数组（文本块 + 可选图片块）与 `isError`。
