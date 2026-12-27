@@ -261,6 +261,7 @@ begin
           if K = 'VideoAudioEnabled' then Result.VideoAudioEnabled := V = '1';
           if K = 'VideoMaxSeconds' then Result.VideoMaxSeconds := EnsureRange(StrToIntDef(V, 120), 1, 3600);
           if K = 'PaintFEExe' then Result.PaintFEExe := V;
+          if K = 'ShotcutExe' then Result.ShotcutExe := V;
           if K = 'ThemeOpt' then
             begin
               if V = 'light' then Result.ThemeOpt := tmLight
@@ -310,6 +311,7 @@ begin
     L.Add('VideoAudioEnabled=' + Bool01(S.VideoAudioEnabled));
     L.Add('VideoMaxSeconds=' + IntToStr(EnsureRange(S.VideoMaxSeconds, 1, 3600)));
     L.Add('PaintFEExe=' + S.PaintFEExe);
+    L.Add('ShotcutExe=' + S.ShotcutExe);
     case S.ThemeOpt of
       tmLight: L.Add('ThemeOpt=light');
       tmDark: L.Add('ThemeOpt=dark');

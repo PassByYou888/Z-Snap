@@ -18,7 +18,7 @@ uses
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
   Z.Snap.Types, Z.Snap.Core, Z.Snap.GDIText, Z.Snap.UI, Z.Snap.MCP,
   Z.Snap.Anim, Z.Snap.Video, ZSnapVideoEditForm, ZSnapOverlayForm, ZSnapPinForm, ZSnapRecForm,
-  PaintFE.Editor.Host;
+  PaintFE.Editor.Host, Shotcut.Video.Host;
 
 const
   WM_ZNAP_MCP_CAPTURE = WM_USER + 77;
@@ -72,6 +72,8 @@ const
   CMD_VID_AUDIO = 260;
   CMD_PAINTFE_CHOOSE = 261;
   CMD_PAINTFE_AUTO = 262;
+  CMD_SHOTCUT_CHOOSE = 263;
+  CMD_SHOTCUT_AUTO = 264;
   CMD_ITEM_BASE = 1000;
 
 type
@@ -169,6 +171,7 @@ type
     procedure DoHistoryEdit(Idx: Integer);
     function ResolvePaintFEExe: string;
     procedure ChoosePaintFEExe;
+    procedure ChooseShotcutExe;
     procedure StartPaintFEEdit(R: TMRaster; const ForHistoryId: string;
       ARestoreMain: Boolean);
     procedure FinishPaintFEEdit(const Res: TPaintFEReturnResult);
@@ -1428,13 +1431,32 @@ begin
   ZTextC(D, FText, '截完图或选中历史记录后点「编辑」即可交给 PaintFE 深度编辑；在编辑器中点「完成并返回」（Ctrl+Enter）后自动把结果写回 Z-Snap。',
     11.5, X + 18, Y + 64, W - 36, 44, FPal.TextMuted);
 
+  // --- card: Z-Shotcut-LF video editor (advanced video edit handoff)
+  Y := 1132 - FSettingsScroll; H := 122;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  ZTextC(D, FText, '视频编辑器', 13, X + 18, Y + 14, 130, 32, FPal.Text);
+  D.PushClip(RectV2(X + 158, Y + 14, X + W - 196, Y + 46));
+  LabelStr := ResolveShotcutVideoExe(FSettings.ShotcutExe);
+  if LabelStr = '' then
+      ZTextC(D, FText, '未配置 · 点击「选择…」指定 Z-Shotcut-LF 的 shotcut.exe（便携版 app 目录）', 11.5,
+        X + 158, Y + 14, 620, 32, FPal.TextMuted)
+  else
+      ZTextC(D, FText, AbbrevPath(LabelStr), 11.5, X + 158, Y + 14, 620, 32, FPal.TextMuted);
+  D.PopClip;
+  Btn(D, CMD_SHOTCUT_AUTO, X + W - 18 - 72, Y + 15, 72, 30, '自动探测', 1);
+  Btn(D, CMD_SHOTCUT_CHOOSE, X + W - 18 - 72 - 8 - 72, Y + 15, 72, 30, '选择…', 1);
+  ZBox(D, X + 18, Y + 58, W - 36, 1, FPal.Border);
+  ZTextC(D, FText, '录完视频进入 Z-Snap 时间线后点「高级编辑…」交给 Z-Shotcut-LF 多轨剪辑；在编辑器中点「完成并导出并返回」（Ctrl+Enter）后自动把导出视频载回 Z-Snap。',
+    11.5, X + 18, Y + 64, W - 36, 44, FPal.TextMuted);
+
   D.PopClip;
   // scroll indicator
   if FSettingsScroll > 0 then
     begin
       Fx := Surface.Width - 14;
       ZFillRR(D, Fx, 140, 4, Surface.Height - 172, 2, FPal.SurfaceAlt);
-      ZFillRR(D, Fx, 140 + (Surface.Height - 172) * (FSettingsScroll / 500.0), 4, 60, 2, FPal.Accent);
+      ZFillRR(D, Fx, 140 + (Surface.Height - 172) * (FSettingsScroll / 650.0), 4, 60, 2, FPal.Accent);
     end;
 end;
 
@@ -1942,6 +1964,7 @@ begin
     begin
       Ed := TZSnapVideoEditForm.Create(Application);
       try
+        Ed.ShotcutConfigured := FSettings.ShotcutExe;
         Ed.LoadVideo(SavedPath, Opt.Codec, Opt.Container, Opt.Fps,
           Opt.BitrateKbps, Opt.AudioEnabled);
         Ed.ShowModal;
@@ -2014,6 +2037,28 @@ begin
         FSettings.PaintFEExe := Dlg.FileName;
         SnapSettingsSave(FSettings);
         ShowToast('PaintFE 编辑器路径已更新');
+        Repaint;
+      end;
+  finally
+    Dlg.Free;
+  end;
+end;
+
+procedure TZSnapMainForm.ChooseShotcutExe;
+var
+  Dlg: TOpenDialog;
+begin
+  Dlg := TOpenDialog.Create(nil);
+  try
+    Dlg.Title := '选择 Z-Shotcut-LF 视频编辑器（shotcut.exe）';
+    Dlg.Filter := 'Z-Shotcut-LF 编辑器 (shotcut.exe)|shotcut.exe|可执行文件 (*.exe)|*.exe';
+    Dlg.InitialDir := ExtractFilePath(ResolveShotcutVideoExe(FSettings.ShotcutExe));
+    if not Dlg.Execute then Exit;
+    if Dlg.FileName <> '' then
+      begin
+        FSettings.ShotcutExe := Dlg.FileName;
+        SnapSettingsSave(FSettings);
+        ShowToast('Z-Shotcut-LF 编辑器路径已更新');
         Repaint;
       end;
   finally
@@ -2607,7 +2652,7 @@ begin
       Repaint;
       Exit;
     end;
-  case Cmd of
+  Case Cmd of
     CMD_CAPTURE, CMD_EMPTY_CAPTURE: DoCaptureAction;
     CMD_CLEAR_HISTORY: DoClearHistory;
     CMD_ITEM_COPY: DoHistoryCopy(FSelected);
@@ -2622,6 +2667,15 @@ begin
             ShowToast('已找到 PaintFE：' + AbbrevPath(ResolvePaintFEExe))
         else
             ShowToast('未探测到 PaintFE，请点击「选择…」手动指定');
+        Repaint;
+      end;
+    CMD_SHOTCUT_CHOOSE: ChooseShotcutExe;
+    CMD_SHOTCUT_AUTO:
+      begin
+        if ResolveShotcutVideoExe(FSettings.ShotcutExe) <> '' then
+            ShowToast('已找到 Z-Shotcut-LF：' + AbbrevPath(ResolveShotcutVideoExe(FSettings.ShotcutExe)))
+        else
+            ShowToast('未探测到 Z-Shotcut-LF，请点击「选择…」指定 shotcut.exe');
         Repaint;
       end;
     CMD_ITEM_FOLDER:
@@ -2766,7 +2820,7 @@ begin
     end;
   if FPage = 1 then
     begin
-      FSettingsScroll := EnsureRange(FSettingsScroll - Step * 80, 0, 500);
+      FSettingsScroll := EnsureRange(FSettingsScroll - Step * 80, 0, 650);
       FHoverCmd := 0;
       Handled := True;
       Repaint;

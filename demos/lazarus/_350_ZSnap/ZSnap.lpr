@@ -145,6 +145,7 @@ begin
       Application.Initialize;
       Application.Title := 'Z-Snap 视频编辑';
       EditFrm := TZSnapVideoEditForm.Create(Application);
+      EditFrm.ShotcutConfigured := SnapSettingsLoad.ShotcutExe;
       EditFrm.LoadVideo(ParamValue('--edit-video'), vcH264, vctMP4, 15, 5000, True);
       EditFrm.Show;
       Application.Run;

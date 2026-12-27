@@ -17,7 +17,7 @@ uses
   SysUtils, Classes, Math, Types, Controls, Forms, Graphics, ExtCtrls,
   Dialogs, LCLType, Windows, ShellAPI,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
-  Z.Snap.Types, Z.Snap.Core, Z.Snap.UI, Z.Snap.GDIText, Z.Snap.Video, Z.Snap.VideoEdit;
+  Z.Snap.Types, Z.Snap.Core, Z.Snap.UI, Z.Snap.GDIText, Z.Snap.Video, Z.Snap.VideoEdit, Shotcut.Video.Host;
 
 type
   TSnapHot = record
@@ -59,6 +59,7 @@ type
     FErrorText: string;
     FOutFile: string;
     FNote: string;
+    FShotcutConfigured: string;
     procedure ClearHots;
     procedure AddHot(ACmd: Integer; X, Y, W, H: Integer);
     function HitTest(X, Y: Integer): Integer;
@@ -75,11 +76,13 @@ type
       BaseCmd, ActiveIdx: Integer; ChipW: Integer);
     procedure UpdateFromMouse(X: Integer);
     procedure DoExport;
+    procedure DoShotcutEdit;
     procedure ProgressProc(Pct: Integer; const Stage: string);
   public
     procedure Repaint;
     procedure LoadVideo(const AFile: string; ACodec: TSnapVideoCodec;
       AContainer: TSnapVideoContainer; AFps, ABitrate: Integer; AAudio: Boolean);
+    property ShotcutConfigured: string read FShotcutConfigured write FShotcutConfigured;
     property OutFile: string read FOutFile;
     property ErrorText: string read FErrorText;
   end;
@@ -98,6 +101,7 @@ const
   CMD_CONTAINER_BASE = 40; // 0..1
   CMD_BITRATE_BASE = 50;   // 0..4
   CMD_AUDIO = 60;
+  CMD_SHOTCUT = 4;
 
   C_PREVIEW_X = 24;
   C_PREVIEW_Y = 76;
@@ -496,7 +500,11 @@ begin
   ZTextL(D, FText, '纯 Pascal H.264/H.265 重编码 · Z.MediaKit 封装', 10.5,
     C_PANEL_X + 16, C_PANEL_Y + 322, FPal.TextFaint);
   if FNote <> '' then
-    ZTextL(D, FText, '提示：' + FNote, 10.5, C_PANEL_X + 16, C_PANEL_Y + 342, FPal.Warning);
+    begin
+      D.PushClip(RectV2(C_PANEL_X + 14, C_PANEL_Y + 236, C_PANEL_X + C_PANEL_W - 10, C_PANEL_Y + C_PANEL_H - 4));
+      ZTextL(D, FText, '提示：' + FNote, 10.5, C_PANEL_X + 16, C_PANEL_Y + 342, FPal.Warning);
+      D.PopClip;
+    end;
 
   // ---- timeline card
   ZFillRR(D, C_TIMELINE_X, C_TIMELINE_Y, C_TIMELINE_W, C_TIMELINE_H, 12, FPal.Surface);
@@ -553,6 +561,7 @@ begin
       ZCircleFill(D, 36, 646, 12, FPal.SuccessSoft);
       ZDrawIcon(D, icCheck, 36, 646, 16, FPal.Success, 2.0);
       ZTextL(D, FText, '导出完成 · ' + ExtractFileName(FOutFile), 12.5, 56, 636, FPal.Success);
+      PaintButton(D, CMD_SHOTCUT, W - 378, 628, 134, 38, '高级编辑…', False, False);
       PaintButton(D, CMD_FOLDER, W - 228, 628, 116, 38, '打开文件夹', False, False);
       PaintButton(D, CMD_CLOSE, W - 100, 628, 76, 38, '完成', True, False);
     end
@@ -568,8 +577,9 @@ begin
         end
       else
         begin
-          ZTextL(D, FText, '裁剪、旋转、改分辨率与码率后直接重新导出（纯 Pascal 处理，不调用外部程序）',
+          ZTextL(D, FText, '裁剪、旋转、改分辨率与码率后直接重新导出；高级编辑交给 Z-Shotcut-LF 多轨剪辑并返回',
             11, 24, 640, FPal.TextMuted);
+          PaintButton(D, CMD_SHOTCUT, W - 370, 628, 134, 38, '高级编辑…', False, False);
           PaintButton(D, CMD_CLOSE, W - 220, 628, 84, 38, '关闭', False, False);
           PaintButton(D, CMD_EXPORT, W - 126, 628, 102, 38, '导出视频', True, False);
         end;
@@ -597,6 +607,80 @@ begin
       end;
   end;
   FPresenter.Render;
+end;
+
+procedure TZSnapVideoEditForm.DoShotcutEdit;
+var
+  Host: TShotcutVideoHost;
+  Exe, Stem, Base, OutPath, ProjectPath: string;
+  Res: TShotcutReturnResult;
+  Ok: Boolean;
+  OldCodec: TSnapVideoCodec;
+  OldContainer: TSnapVideoContainer;
+  OldFps, OldBitrate: Integer;
+  OldAudio: Boolean;
+begin
+  if FBusy or (FInput = '') then Exit;
+  Exe := ResolveShotcutVideoExe(FShotcutConfigured);
+  if Exe = '' then
+    begin
+      FNote := '未找到 Z-Shotcut-LF：请在设置页指定 shotcut.exe，或设置环境变量 ZSNAP_SHOTCUT_EXE';
+      Repaint;
+      Exit;
+    end;
+  Stem := ChangeFileExt(ExtractFileName(FInput), '');
+  Base := IncludeTrailingPathDelimiter(ExtractFileDir(FInput)) + Stem +
+    '_shotcut_' + FormatDateTime('yyyymmdd_hhnnss', Now);
+  OutPath := Base + '.mp4';
+  ProjectPath := Base + '.mlt';
+  FBusy := True;
+  FNote := '';
+  FStatus := '正在打开 Z-Shotcut-LF 编辑器…';
+  Repaint;
+  Application.ProcessMessages;
+  OldCodec := FOpt.Codec;
+  OldContainer := FOpt.Container;
+  OldFps := FInfo.FPS;
+  OldBitrate := FOpt.BitrateKbps;
+  OldAudio := FOpt.AudioEnabled;
+  Host := TShotcutVideoHost.Create(Exe);
+  try
+    try
+      if Visible then Hide;
+      Ok := Host.EditFile(FInput, OutPath, ProjectPath, Res);
+    except
+      on E: Exception do
+        begin
+          Ok := False;
+          Res.Status := svsFailed;
+          Res.Success := False;
+          Res.Message := E.Message;
+          Res.OutputFile := '';
+        end;
+    end;
+  finally
+    Host.Free;
+  end;
+  FBusy := False;
+  Show;
+  BringToFront;
+  SetForegroundWindow(Handle);
+  if (not Ok) or (Res.Status = svsFailed) then
+    begin
+      if Length(Res.Message) > 22 then
+        FNote := 'Z-Shotcut-LF 编辑未完成：' + Copy(Res.Message, 1, 22) + '…'
+      else
+        FNote := 'Z-Shotcut-LF 编辑未完成：' + Res.Message;
+    end
+  else if Res.Status = svsCancelled then
+    FNote := '已取消 Z-Shotcut-LF 编辑，保留原视频'
+  else
+    begin
+      LoadVideo(Res.OutputFile, OldCodec, OldContainer, OldFps, OldBitrate, OldAudio);
+      FNote := '已应用 Z-Shotcut-LF 编辑结果';
+      FOutFile := Res.OutputFile;
+    end;
+  Repaint;
 end;
 
 procedure TZSnapVideoEditForm.DoExport;
@@ -779,6 +863,7 @@ begin
         Repaint;
       end;
     CMD_EXPORT: DoExport;
+    CMD_SHOTCUT: DoShotcutEdit;
     CMD_FOLDER:
       begin
         if FOutFile <> '' then
