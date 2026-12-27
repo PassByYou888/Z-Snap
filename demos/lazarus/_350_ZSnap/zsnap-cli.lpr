@@ -556,8 +556,6 @@ begin
     end;
   if (FindArg('--capture') > 0) or (FindArg('--capture-rect') > 0) then
     begin
-      RequireDerivedFormResource := True;
-      Application.Scaled := True;
       RunCapture;
       Exit;
     end;

@@ -104,3 +104,32 @@
 - 构建：`pmmake pmmake.pms --build --mode=Release` 成功（`projects=2 lpi=2 failed=0 builds=2 buildfailed=0`），`zsnap-cli.exe --version` 输出 `zsnap-cli 1.1.1`；GIF 冒烟 `--gif --rect 80,80,400,225 --seconds 1 --fps 8 --colors 64 --backend auto` 输出 `backend=DXGI`、8 帧、6504 bytes、exit 0。
 - 1.1.1 安装包：Inno Setup 6.7.3 编译 `release\ZSnap-Setup-1.1.1.exe`（23,547,027 B，VersionInfo ProductVersion 1.1.1）成功；静默安装到临时目录 exit 0，安装后的 `zsnap-cli.exe --version` 输出 `zsnap-cli 1.1.1`（exit 0），静默卸载 exit 0 且安装目录已清除。
 - 单实例实测（Windows 11 x64）：首启 `ZSnap.exe` → 进程数 1、主窗可见；隐藏主窗后再次启动 `ZSnap.exe` → 进程数仍为 1（同一 PID），原主窗恢复可见；最小化后再次启动 → 进程数仍为 1，原主窗取消最小化并可见；结束进程后再次启动 → 正常启动（命名对象随进程释放）；GUI 运行期间 `ZSnap.exe --version` 与 `zsnap-cli.exe --version` 均正常返回 exit 0，不被单实例互斥阻塞。
+## 11. 2.1.0 矢量对象编辑与 PaintFE-LF 宿主编辑验证
+
+### 构建
+
+- `ZSnap.lpi` / `zsnap-cli.lpi` 使用 Lazarus 3.x + FPC 3.2.2（Win64，Release 模式）构建通过；`ZSnap.exe` 与 `zsnap-cli.exe` 链接成功。`pmmake.pms --build --mode=Release` 仍可构建（注意 `.res` 生成文件与 manifest 节点恢复）。
+- 新增 `tests/annotation_selfcheck.lpr` 编译运行：`ANNOTATION_SELFCHECK OK`（31 项 PASS，覆盖矩形包围盒 / 8 手柄、箭头 2 端点、直线边界与命中、椭圆内部/角落命中、画笔折线命中、直线渲染像素）。
+
+### 矢量对象编辑（真实鼠标操作走查）
+
+- 框选 700 x 440 后画箭头 → 切到移动工具点选箭头，显示两个端点圆柄；拖动终点延长箭头，点蓝色 / 粗线宽按钮后选中对象同步变为蓝色粗箭头。
+- 拖动箭杆中部整体移动（+80, -60）；继续画矩形，选中后显示 8 个包围盒手柄；拖动右下角手柄把 120 x 60 放大到 200 x 130；点击黄色后矩形变黄；再画椭圆并选中，显示 8 手柄。
+- 选中椭圆按 `Delete` 删除成功；点击撤销按钮恢复椭圆；重做按钮恢复被撤销对象。
+- 回归修复：修复 `InlineEditKeyDown` 重复分发 `FormKeyDown` 导致 `Ctrl + Z` 一次退两步；重建后画箭头 + 矩形，`Ctrl + Z` 一次仅撤销最后画的矩形，箭头保留；工具栏撤销 / 重做按钮均正常。
+- 保存验证：点击保存（自动保存开启）后主窗历史页新增 700 x 440、38286 B 卡片，Toast 显示已保存路径。
+
+### PaintFE-LF 宿主编译与往返
+
+- Windows 改版 PaintFE 使用上游提交 `fcd8fe75…` + `paintfe-gui-host-return.patch` 在 Windows x64 主机以 Rust 1.100.1 `cargo build --release` 编译成功，产物 `PaintFE.exe` 48,390,656 B；界面顶部显示「完成并返回」按钮。
+- 命令行实测 `PaintFE.exe <src.png> --return-output <out.png> --return-meta <meta.json> --return-format png`，点「完成并返回」（`Ctrl + Enter`）：生成 `out.png`（26196 B，700 x 440）与 meta JSON（`status=ok`, `format=png`, `width=700`, `height=440`, `bytes=26196`, `source` 指向原图）。
+- 首版 Windows 构建在写出 meta 后因 wgpu/eframe 关闭阶段挂起（进程 Responding=False）；已改为宿主模式导出 / 取消写完 meta 后直接 `process::exit(0)`，重新做全量 `cargo build --release`（产物 2026-12-28 03:54，48,390,656 B）并覆盖随 Z-Snap 分发的 `Binary/PaintFE/PaintFE.exe`。修复后实测 `Ctrl + Enter`：输出 PNG 正确（306,001 B / 1920 x 1080 样例），进程约 0.8 s 内退出；`WM_CLOSE` 取消路径写出 `status=cancelled`、不生成输出图，约 0.6 s 退出。
+- Z-Snap 自动探测：`PaintFE.exe` 置于 `demos/lazarus/Binary/PaintFE/PaintFE.exe`，与 `ZSnap.exe` 同级 `PaintFE\` 目录，`ResolvePaintFEExe` 自动命中；设置页路径卡片可在双主题下展示并支持手选。
+
+### Z-Snap 2.1.0 宿主端到端联调（2026-12-28）
+
+- 环境：Windows 11 x64，1920 x 1080 单屏，Z-Snap Release（demos/lazarus/Binary/ZSnap.exe）自动探测同目录 `Binary/PaintFE/PaintFE.exe`。
+- 框选截图 → 「编辑」→ 自动隐藏 Z-Snap 并拉起 PaintFE（冷启动约 1.5–2 s 加载图片）→ 按 B 切画笔并在画布拖动 → `Ctrl + Enter`：PaintFE 0.3 s 内退出，Z-Snap 主窗恢复，历史库新增 700 x 440、来源 `paintfe` 的新条目（输入 29,891 B → 输出 31,901 B，字节发生变化，确认编辑结果生效并复制到剪贴板）。
+- 取消路径：框选 → 「编辑」→ 关闭 PaintFE 窗口（`WM_CLOSE`）→ PaintFE 0.2 s 内退出；Z-Snap 主窗恢复，无 `paintfe` 条目，原截图落库保留，临时编辑文件清空。
+- 历史编辑路径：历史页选中卡片 → 「编辑」→ PaintFE 打开该历史图 → 按 B 画两笔 → `Ctrl + Enter`：PaintFE 0.2 s 内退出，同一条历史记录原地更新（ID 不变、时间刷新、大小 61,883 B → 66,156 B、SHA-256 变化），条目数量不变、无新增副本，缩略图刷新。
+- 备注：PaintFE 冷启动首 1–1.5 s 窗口标题为 `Untitled-1`，随后切到 `edit_*_in.png`；宿主按进程退出轮询，不依赖标题。自动化连续发送两次 `Ctrl + Enter` 更稳健（画笔落笔后立即发送首键在自动化环境偶有丢失，正常交互无影响）。

@@ -1,10 +1,10 @@
 # Z-Snap 截图
 
-**Windows 原生、全 Z 系自研的开源屏幕截图工具**：一键热键冻结全屏，拖拽框选，像素级放大镜取色，七类标注一气呵成，复制 / 保存 / 固定贴图 / 本地历史 / MCP 服务全部内置，并支持基于 DXGI 桌面复制的高效动图 GIF 录制。
+**Windows 原生、全 Z 系自研的开源屏幕截图工具**：一键热键冻结全屏，拖拽框选，像素级放大镜取色，九类可编辑矢量标注一气呵成，复制 / 保存 / 固定贴图 / 本地历史 / MCP 服务全部内置；支持基于 DXGI 桌面复制的高效动图 GIF 录制、带系统声音的 H.264/H.265 视频录制与时间线编辑，并可把任意截图交给 Z 系开源图片编辑器 PaintFE-LF 深度编辑后一键返回。
 
 - 仓库主页：<https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - 许可协议：GPL-3.0-or-later（Copyright (C) 2026 老张 / PassByYou888）
-- 当前版本：v1.1.1（Windows 10 / 11 x64）
+- 当前版本：v2.1.0（Windows 10 / 11 x64）
 
 ![Z-Snap 主界面（深色）](demos/screenshots/main_history_selected_dark.png)
 
@@ -16,7 +16,9 @@
   - 全局热键一键冻结屏幕（默认 `Alt + A`，预设 4 组自动避让冲突）。
   - 框选即出工具栏，8 向手柄可移动 / 缩放选区，选区外再拖直接重选。
   - 放大镜实时显示坐标与 `#RRGGBB` 像素色值。
-  - 七类标注：矩形、椭圆、箭头、自由画笔、荧光笔、马赛克、文字；6 色 × 3 档线宽，`Ctrl + Z / Ctrl + Y` 撤销重做。
+  - 九类标注：矩形、椭圆、箭头、直线、自由画笔、荧光笔、马赛克、文字；6 色 × 3 档线宽，`Ctrl + Z / Ctrl + Y` 撤销重做（覆盖几何与样式修改）。
+  - 矢量对象可二次编辑：回到移动工具点选任意标注即可选中；箭头 / 直线 / 荧光笔显示两个端点圆柄，拖动可改长度与方向；矩形 / 椭圆 / 文字 / 马赛克 / 画笔显示包围盒与 8 个方形手柄，拖动可改大小；拖动对象内部整体移动，`Delete / Backspace` 删除；选中后点颜色或粗细按钮直接改该对象样式。
+  - 截完图可点工具栏紫色「编辑」或在历史页点「编辑」，把当前画面交给 Z 系开源图片编辑器 PaintFE-LF 深度编辑；在编辑器中点「完成并返回」（`Ctrl + Enter`）后自动回到 Z-Snap 并应用结果（更新历史 / 新截图入库 / 复制 / 自动保存），取消编辑则保留原图。设置页可手动选择 PaintFE 路径，也会自动探测同目录 `PaintFE\PaintFE.exe`。
   - 文字标注使用原生内联编辑器，完整支持中文输入法候选与中英混排（不再自己处理按键，不再被 IME 截断）。
   - `Enter` 复制到剪贴板、`Ctrl + S` 另存为、`Ctrl + Shift + Enter` 固定为置顶贴图；在选区上双击可复制并关闭，无选区时双击直接全屏复制。
   - 动图录制：框选后点工具栏「动图」或按 `Ctrl + G`，实时录制选区为循环 GIF；优先使用 Windows 8+ 的 DXGI Desktop Duplication 硬件级桌面复制，老系统或不可用时自动回退 GDI BitBlt；多显示器按虚拟桌面坐标自动合成。
@@ -90,7 +92,7 @@
 
 ### 直接运行（推荐）
 
-1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-1.1.1-win64-portable.zip`，或下载 `ZSnap-Setup-1.1.1.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
+1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-2.1.0-win64-portable.zip`，或下载 `ZSnap-Setup-2.1.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
 2. 解压后双击 `ZSnap.exe`（与 `zsnap-cli.exe`、`zsnap.ico` 放在同一目录）。
 3. 按 `Alt + A`（若被占用会自动切换到可用预设，主界面左下角会显示当前生效热键）开始截图。
 
@@ -120,14 +122,16 @@ lazbuild zsnap-cli.lpi   # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台
 - **`Ctrl + S`**：另存为文件（PNG / JPEG / WebP，按设置默认格式）。
 - **`Ctrl + Shift + Enter`**：固定为置顶贴图窗口（双击 / 右键 / `Esc` 关闭）。
 - **`Ctrl + G` / 工具栏「动图」**：把当前选区作为录制区域，启动动画 GIF 录制（无选区时先框选）。录制浮窗中 `Enter` / `Space` 停止并保存，`Esc` 取消。
-- **`Ctrl + Z` / `Ctrl + Y` / `Ctrl + Shift + Z`**：撤销 / 重做上一步标注。
-- **`Esc`**：取消文字编辑 → 退出当前工具 → 取消截图。
+- **对象编辑（移动工具）**：点选对象；拖端点 / 控制点改长度、端点或尺寸；拖对象内部整体移动；`Delete / Backspace` 删除选中对象；选中对象后点颜色 / 粗细按钮直接改其样式。
+- **`Ctrl + E` / 工具栏「编辑」/ 历史页「编辑」**：交给 PaintFE-LF 深度编辑，编辑器内 `Ctrl + Enter` 或点「完成并返回」一键写回 Z-Snap。
+- **`Ctrl + Z` / `Ctrl + Y` / `Ctrl + Shift + Z`**：撤销 / 重做上一步标注（含新增、删除、移动、缩放、改色、改粗细）。
+- **`Esc`**：取消对象选中 → 取消文字编辑 → 退出当前工具 → 取消截图。
 - **双击**：有选区且为移动工具时复制并关闭；无选区时框定全屏后复制关闭。
 
 ## 功能清单
 
-- **主工作台（截图历史）**：三列卡片网格、懒加载缩略图、滚轮滚动；选中卡片后底部操作条可复制 / 固定 / 另存为 / 打开位置 / 删除；顶部可清空历史；空态给出引导。
-- **设置**：全局热键 4 预设；保存目录与一键打开；默认格式 PNG / JPEG / WebP（JPEG 质量 92）；自动保存开关；自动复制开关；主题 跟随系统 / 浅色 / 深色；历史保留数 20–500 步进；数据目录一键打开；动图录制 8 / 12 / 15 / 20 fps、64 / 128 / 256 色、捕获引擎 自动 / DXGI 桌面复制 / GDI 兼容。所有设置即时生效并写入 `%APPDATA%\Z-Snap\settings.ini`。
+- **主工作台（截图历史）**：三列卡片网格、懒加载缩略图、滚轮滚动；选中卡片后底部操作条可编辑（PaintFE）/ 复制 / 固定 / 另存为 / 打开位置 / 删除；顶部可清空历史；空态给出引导。
+- **设置**：全局热键 4 预设；保存目录与一键打开；默认格式 PNG / JPEG / WebP（JPEG 质量 92）；自动保存开关；自动复制开关；主题 跟随系统 / 浅色 / 深色；历史保留数 20–500 步进；数据目录一键打开；动图录制 8 / 12 / 15 / 20 fps、64 / 128 / 256 色、捕获引擎 自动 / DXGI 桌面复制 / GDI 兼容；视频录制编码 / 封装 / 帧率 / 码率 / 系统声音 / 最长时长；PaintFE 外部编辑器路径与自动探测。所有设置即时生效并写入 `%APPDATA%\Z-Snap\settings.ini`。
 - **MCP 服务**：服务状态与启停；6 个工具的中文说明；一键复制 HTTP 与 stdio 两种客户端配置 JSON。
 - **关于**：版本、技术栈芯片、五条核心特性、GitHub / Gitee 开源仓库入口、GPL-3.0-or-later 声明。
 - **记录与隐私**：历史图片仅保存在本机 `%APPDATA%\Z-Snap\history\`；截图数据不上传任何服务器；MCP 默认只监听 `127.0.0.1:19893`。

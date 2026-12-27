@@ -1,6 +1,6 @@
 # Z-Snap 系统设计（DESIGN）
 
-> 本文描述 1.1.1 的实际实现，不描述未落地设想。源码路径相对仓库根。
+> 本文描述 2.1.0 的实际实现，不描述未落地设想。源码路径相对仓库根。
 
 ## 1. 设计目标
 
@@ -61,7 +61,7 @@ flowchart TB
 - 单元：`Z.Snap.GDIText`；职责：基于 Windows GDI+ 的文字测量与渲染器；关键实现要点：统一中文字体度量，服务所有界面文字与文字标注
 - 单元：`Z.Snap.IME`；职责：输入法相关的辅助常量与工具；关键实现要点：配合原生 `TEdit` 内联编辑器工作
 - 单元：`Z.Snap.Anim` + `Z.GIF.*`；职责：DXGI Desktop Duplication / GDI 回退、多屏合成、流式 GIF 编码；关键实现要点：`TSnapAnimRecorder`、`TSnapDXDuplicator`、`TGIFEncoder`，运行时动态加载 DXGI/D3D11
-- 单元：`Z.Snap.MCP`；职责：MCP 工具定义、JSON-RPC 调度、HTTP 服务端、stdio 循环；关键实现要点：协议版本 `2025-06-18`，`zsnap-mcp` 1.1.1，默认 `127.0.0.1:19893`，路径 `/mcp`
+- 单元：`Z.Snap.MCP`；职责：MCP 工具定义、JSON-RPC 调度、HTTP 服务端、stdio 循环；关键实现要点：协议版本 `2025-06-18`，`zsnap-mcp` 2.1.0，默认 `127.0.0.1:19893`，路径 `/mcp`
 - 单元：`ZSnapMainForm`；职责：主窗口 + 托盘 + 全局热键 + 页面路由（历史 / 设置 / MCP / 关于）；关键实现要点：窗体在 `.lfm` 中声明，内容区由 `Z.Snap.UI` 自绘
 - 单元：`ZSnapOverlayForm`；职责：全屏冻结层：选区、手柄、放大镜、工具栏、内联文字 `TEdit`；关键实现要点：`.lfm` 中声明 `InlineEdit: TEdit`（`bsNone`、深色底、随文字宽度增长）
 - 单元：`ZSnapPinForm`；职责：置顶贴图窗口；关键实现要点：独立窗口持有最终合成位图，可拖动，双击 / 右键 / `Esc` 关闭

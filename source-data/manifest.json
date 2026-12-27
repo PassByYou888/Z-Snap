@@ -1,6 +1,6 @@
 {
   "project": "Z-Snap",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "release_date": "2026-12-27",
   "license": "GPL-3.0-or-later",
   "author": "老张 (PassByYou888)",
@@ -24,12 +24,12 @@
   ],
   "release": [
     {
-      "file": "ZSnap-2.0.0-win64-portable.zip",
+      "file": "ZSnap-2.1.0-win64-portable.zip",
       "bytes": 24084337,
       "sha256": "e0f58181a96d485d3e605f5edba46ea921c83d31feb3b88b7fd2d573197e03f4"
     },
     {
-      "file": "ZSnap-Setup-2.0.0.exe",
+      "file": "ZSnap-Setup-2.1.0.exe",
       "bytes": 24087101,
       "sha256": "889e885b3591f591d0f1d0d8afe9440edb680b5454634061a86ba7f329e8a298"
     }

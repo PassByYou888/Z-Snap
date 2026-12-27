@@ -1,12 +1,12 @@
-; Z-Snap 1.1.1 Inno Setup 6 安装脚本
+; Z-Snap 2.1.0 Inno Setup 6 安装脚本
 ; 用法：先用 pmmake 或 lazbuild 构建 demos\lazarus\Binary\ 下的产物，再执行
 ;   iscc installer\zsnap.iss
-; 输出：release\ZSnap-Setup-1.1.1.exe
+; 输出：release\ZSnap-Setup-2.1.0.exe
 ; 简体中文语言文件 ChineseSimplified.isl 取自 Inno Setup 官方 issrc 仓库并随仓库提交。
 
 #define MyAppName "Z-Snap"
 #define MyAppDisplayName "Z-Snap 截图"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "老张 (PassByYou888)"
 #define MyAppURL "https://github.com/PassByYou888/Z-Snap"
 #define MyAppExeName "ZSnap.exe"
@@ -20,7 +20,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
-VersionInfoVersion=1.1.1.0
+VersionInfoVersion=2.1.0.0
 VersionInfoProductName=Z-Snap
 VersionInfoDescription=Z-Snap Screen Capture
 VersionInfoCompany={#MyAppPublisher}
@@ -54,6 +54,7 @@ Name: "startup"; Description: "登录 Windows 后自动启动 Z-Snap（托盘常
 Source: "..\demos\lazarus\Binary\ZSnap.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\demos\lazarus\Binary\zsnap-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\demos\lazarus\Binary\zsnap.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\demos\lazarus\Binary\PaintFE\PaintFE.exe"; DestDir: "{app}\PaintFE"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE_OVERVIEW.md"; DestDir: "{app}"; Flags: ignoreversion
