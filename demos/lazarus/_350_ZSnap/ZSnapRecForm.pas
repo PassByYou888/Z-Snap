@@ -19,7 +19,7 @@ uses
   SysUtils, Classes, Math, Types, Controls, Forms, Graphics, ExtCtrls,
   LCLType, Windows,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
-  Z.Snap.Types, Z.Snap.Core, Z.Snap.UI, Z.Snap.GDIText, Z.Snap.Anim;
+  Z.Snap.Types, Z.Snap.Core, Z.Snap.UI, Z.Snap.GDIText, Z.Snap.Anim, Z.Snap.Video;
 
 type
   TZSnapRecForm = class(TForm)
@@ -38,6 +38,7 @@ type
     FText: TGDITextRenderer;
     FPal: TZSPalette;
     FRecorder: TSnapAnimRecorder;
+    FVideoRecorder: TSnapVideoRecorder;
     FStopRect: Types.TRect;
     FCancelRect: Types.TRect;
     FHoverStop: Boolean;
@@ -54,8 +55,11 @@ type
     SavedFile: string;
     SavedFrames: Integer;
     SavedBackend: TSnapAnimBackendUsed;
+    SavedAudioStatus: string;
+    SavedIsVideo: Boolean;
     ErrorText: string;
     procedure StartRecording(ARecorder: TSnapAnimRecorder; const Sel: Types.TRect);
+    procedure StartVideoRecording(ARecorder: TSnapVideoRecorder; const Sel: Types.TRect);
     procedure StopRecording;
     procedure CancelRecording;
     procedure Repaint;
@@ -86,6 +90,9 @@ begin
   FStatusText := '';
   FFinishing := False;
   FRecorder := nil;
+  FVideoRecorder := nil;
+  SavedAudioStatus := '';
+  SavedIsVideo := False;
   RecTimer.Enabled := False;
 end;
 
@@ -155,6 +162,7 @@ var
   Opt: TSnapAnimOptions;
 begin
   FRecorder := ARecorder;
+  FVideoRecorder := nil;
   Opt := FRecorder.Options;
   PlaceNear(Sel);
   Width := C_HUD_W;
@@ -171,6 +179,41 @@ begin
       Exit;
     end;
   RecTimer.Interval := Max(15, Round(1000.0 / Opt.FPS));
+  RecTimer.Enabled := True;
+  Repaint;
+end;
+
+procedure TZSnapRecForm.StartVideoRecording(ARecorder: TSnapVideoRecorder;
+  const Sel: Types.TRect);
+var
+  Opt: TSnapVideoOptions;
+begin
+  FRecorder := nil;
+  FVideoRecorder := ARecorder;
+  Opt := FVideoRecorder.Options;
+  PlaceNear(Sel);
+  Width := C_HUD_W;
+  Height := C_HUD_H;
+  FStartedTick := GetTickCount64;
+  FFinishing := False;
+  if not FVideoRecorder.Start then
+    begin
+      ErrorText := FVideoRecorder.LastError;
+      if ErrorText = '' then ErrorText := '视频录制启动失败';
+      FFinishing := True;
+      Close;
+      Exit;
+    end;
+  if not FVideoRecorder.CaptureNext then
+    begin
+      ErrorText := FVideoRecorder.LastError;
+      if ErrorText = '' then ErrorText := '首帧捕获失败';
+      FVideoRecorder.Cancel;
+      FFinishing := True;
+      Close;
+      Exit;
+    end;
+  RecTimer.Interval := Max(10, Round(1000.0 / Max(1, Opt.FPS)));
   RecTimer.Enabled := True;
   Repaint;
 end;
@@ -208,7 +251,7 @@ const
 var
   W, H, Sec, Cs, Ms: Integer;
   Opt: TSnapAnimOptions;
-  BackText: string;
+  BackText, AudioTag: string;
   Col, BgBtn: TDEColor;
   Text: string;
   ProgW, BarW: Double;
@@ -225,11 +268,22 @@ begin
   Pulse := 0.55 + 0.45 * Abs(Sin(Now * 6.0));
   ZCircleFill(D, 25, 30, 6.2, ZColA(ZHex('#E5484D'), 0.35));
   ZCircleFill(D, 25, 30, 4.2, ZColA(ZHex('#F05358'), Pulse));
-  ZTextL(D, FText, '正在录制动图', 14.5, 40, 17, FPal.Text);
+  if FVideoRecorder <> nil then
+    ZTextL(D, FText, '正在录制视频', 14.5, 40, 17, FPal.Text)
+  else
+    ZTextL(D, FText, '正在录制动图', 14.5, 40, 17, FPal.Text);
   if FFinishing then
-      ZTextL(D, FText, '正在写入 GIF…', 11.5, 154, 21, FPal.TextMuted);
+    begin
+      if FVideoRecorder <> nil then
+        ZTextL(D, FText, '正在封装 ' + SnapVideoContainerExt(FVideoRecorder.Options.Container) + '…',
+          11.5, 154, 21, FPal.TextMuted)
+      else
+        ZTextL(D, FText, '正在写入 GIF…', 11.5, 154, 21, FPal.TextMuted);
+    end;
 
-  if FRecorder <> nil then
+  if FVideoRecorder <> nil then
+      BackText := SnapAnimBackendText(FVideoRecorder.BackendUsed)
+  else if FRecorder <> nil then
       BackText := SnapAnimBackendText(FRecorder.BackendUsed)
   else
       BackText := '-';
@@ -246,14 +300,29 @@ begin
 
   // timer + metadata
   E := 0;
-  if FRecorder <> nil then E := FRecorder.ElapsedMs;
+  if FVideoRecorder <> nil then E := FVideoRecorder.ElapsedMs
+  else if FRecorder <> nil then E := FRecorder.ElapsedMs;
   Sec := Integer(E div 1000);
   Cs := Integer((E mod 1000) div 10);
   if Sec >= 600 then Sec := 599;
   Text := Format('%d:%02d.%d', [Sec div 60, Sec mod 60, Cs div 10]);
   ZTextL(D, FText, Text, 30, 22, 47, FPal.Text);
 
-  if FRecorder <> nil then
+  if FVideoRecorder <> nil then
+    begin
+      if FVideoRecorder.AudioCaptured then AudioTag := '系统声音 已捕获'
+      else if not FVideoRecorder.Options.AudioEnabled then AudioTag := '无音频'
+      else if Pos('unavailable', LowerCase(FVideoRecorder.AudioStatus)) > 0 then
+        AudioTag := '声音不可用'
+      else
+        AudioTag := '声音同步中';
+      Text := Format('%s · %s · %d fps · %d×%d · %d 帧 · %s', [
+        SnapVideoCodecLabel(FVideoRecorder.Options.Codec),
+        UpperCase(SnapVideoContainerExt(FVideoRecorder.Options.Container)),
+        FVideoRecorder.Options.FPS, FVideoRecorder.OutWidth, FVideoRecorder.OutHeight,
+        FVideoRecorder.FrameCount, AudioTag]);
+    end
+  else if FRecorder <> nil then
     begin
       Opt := FRecorder.Options;
       Text := Format('%d fps · %d 色 · %d×%d · 已录 %d 帧', [Opt.FPS, Opt.Colors,
@@ -265,7 +334,20 @@ begin
   ZTextC(D, FText, Text, 11.5, 156, 59, W - 190, 24, FPal.TextMuted);
 
   // elapsed / max-seconds progress bar
-  if (FRecorder <> nil) and (FRecorder.Options.MaxSeconds > 0) then
+  if FVideoRecorder <> nil then
+    begin
+      if FVideoRecorder.Options.MaxSeconds > 0 then
+        begin
+          BarW := W - 44;
+          ProgW := BarW * EnsureRange(E / (FVideoRecorder.Options.MaxSeconds * 1000.0), 0, 1);
+          ZFillRR(D, 22, 86, BarW, 4, 2, FPal.SurfaceAlt);
+          if ProgW > 1 then
+              ZFillRR(D, 22, 86, ProgW, 4, 2, ZHex('#2F6FED'));
+          ZTextL(D, FText, Format('最长 %d 秒后自动停止 · 按 Esc 取消', [FVideoRecorder.Options.MaxSeconds]),
+            10.5, 22, 92, FPal.TextFaint);
+        end;
+    end
+  else if (FRecorder <> nil) and (FRecorder.Options.MaxSeconds > 0) then
     begin
       BarW := W - 44;
       ProgW := BarW * EnsureRange(E / (FRecorder.Options.MaxSeconds * 1000.0), 0, 1);
@@ -306,8 +388,33 @@ begin
 end;
 
 procedure TZSnapRecForm.RecTimerTimer(Sender: TObject);
+var
+  MaxSec: Integer;
 begin
-  if (FRecorder = nil) or FFinishing then Exit;
+  if FFinishing then Exit;
+  if (FRecorder = nil) and (FVideoRecorder = nil) then Exit;
+  if FVideoRecorder <> nil then
+    begin
+      MaxSec := FVideoRecorder.Options.MaxSeconds;
+      if (MaxSec > 0) and (FVideoRecorder.ElapsedMs >= Int64(MaxSec) * 1000) then
+        begin
+          StopRecording;
+          Exit;
+        end;
+      // wall-clock catch-up happens inside CaptureNext
+      if not FVideoRecorder.CaptureNext then
+        begin
+          ErrorText := FVideoRecorder.LastError;
+          if ErrorText = '' then ErrorText := '捕获失败';
+          FVideoRecorder.Cancel;
+          FFinishing := True;
+          RecTimer.Enabled := False;
+          Close;
+          Exit;
+        end;
+      Repaint;
+      Exit;
+    end;
   if FRecorder.ElapsedMs >= Int64(FRecorder.Options.MaxSeconds) * 1000 then
     begin
       StopRecording;
@@ -331,6 +438,24 @@ begin
   if FFinishing then Exit;
   FFinishing := True;
   RecTimer.Enabled := False;
+  if FVideoRecorder <> nil then
+    begin
+      FStatusText := '正在封装 ' + UpperCase(SnapVideoContainerExt(FVideoRecorder.Options.Container)) + '…';
+      Repaint;
+      if FVideoRecorder.Finish then
+        begin
+          WasSaved := True;
+          SavedFile := FVideoRecorder.OutFile;
+          SavedFrames := FVideoRecorder.FrameCount;
+          SavedBackend := FVideoRecorder.BackendUsed;
+          SavedAudioStatus := FVideoRecorder.AudioStatus;
+          SavedIsVideo := True;
+        end
+      else
+          ErrorText := FVideoRecorder.LastError;
+      Close;
+      Exit;
+    end;
   FStatusText := '正在写入 GIF…';
   if FRecorder <> nil then
     begin
@@ -354,7 +479,8 @@ begin
   if FFinishing then Exit;
   FFinishing := True;
   RecTimer.Enabled := False;
-  if FRecorder <> nil then FRecorder.Cancel;
+  if FVideoRecorder <> nil then FVideoRecorder.Cancel
+  else if FRecorder <> nil then FRecorder.Cancel;
   WasSaved := False;
   Close;
 end;

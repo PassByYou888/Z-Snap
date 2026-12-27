@@ -1,0 +1,34 @@
+object ZSnapVideoEditForm: TZSnapVideoEditForm
+  Left = 0
+  Top = 0
+  Width = 1000
+  Height = 700
+  BorderStyle = bsNone
+  Caption = 'Z-Snap Video Editor'
+  ClientHeight = 700
+  ClientWidth = 1000
+  Color = 1774093
+  DoubleBuffered = True
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -16
+  Font.Name = 'Microsoft YaHei UI'
+  Font.Style = []
+  KeyPreview = True
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  OnShow = FormShow
+  Position = poScreenCenter
+  object Surface: TImage
+    Left = 0
+    Top = 0
+    Width = 1000
+    Height = 700
+    Align = alClient
+    Stretch = False
+    OnMouseDown = SurfaceMouseDown
+    OnMouseMove = SurfaceMouseMove
+    OnMouseUp = SurfaceMouseUp
+  end
+end

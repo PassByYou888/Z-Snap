@@ -8,6 +8,8 @@
 
 ![Z-Snap workbench (dark)](demos/screenshots/main_history_selected_dark.png)
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## Highlights
 
 - **All-Z rendering stack.** Workbench, freeze overlay, toolbar, annotation and all 33 vector icons are drawn by Z.DrawEngine + Z.MemoryRaster + Z.Geometry2D. LCL only hosts windows and three `.lfm` forms — no Electron, no WebView, no external runtime.
@@ -20,6 +22,8 @@
 - **Single instance.** Launching `ZSnap.exe` again signals the running GUI to show or restore its window instead of creating another tray icon or a hotkey conflict; CLI modes (`--capture`, `--stdio`, `--version`) stay independent.
 - **MCP server.** JSON-RPC 2.0 (protocol `2025-06-18`) over HTTP `127.0.0.1:19893/mcp` and stdio via `zsnap-cli.exe --stdio`, exposing 6 tools.
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## Animated GIF recording
 
 After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floating toolbar. Z-Snap records the live desktop region into a looping GIF: DXGI Desktop Duplication is preferred on Windows 8+, with an automatic GDI BitBlt fallback for older systems or unavailable outputs; multi-monitor spans are composited in virtual-desktop coordinates. The built-in pure-Pascal `Z.GIF.*` encoder streams frames with real measured frame delays (8/12/15/20 fps target, 64/128/256 colours, 30 s default cap) and no external GIF dependency.
@@ -30,6 +34,8 @@ After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floa
 
 ![Recording HUD](demos/screenshots/recording_hud.png)
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## Real capture flow
 
 1. Hotkey freezes the whole screen and waits for selection: ![freeze](demos/screenshots/overlay_empty.png)
@@ -37,6 +43,8 @@ After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floa
 3. Text tool opens an inline editor: ![text editing](demos/screenshots/overlay_text_editing.png)
 4. Annotations applied: ![annotated overlay](demos/screenshots/overlay_annotated.png)
 5. Press `Enter` — copied to clipboard and written to history: ![result](demos/screenshots/annotated_result.png)
+
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
 
 ## Quick start
 
@@ -58,6 +66,8 @@ lazbuild zsnap-cli.lpi
 
 Outputs land in `demos\lazarus\Binary\`. Dependencies are vendored in `src/` (300 units) and `dep/` (163 units).
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## Keyboard reference
 
 - Keys：`Alt + A` (preset)；Action：Global capture hotkey; presets include `Ctrl + Alt + A`, `Alt + A`, `Ctrl + Shift + A`, `Ctrl + Alt + S`
@@ -70,6 +80,8 @@ Outputs land in `demos\lazarus\Binary\`. Dependencies are vendored in `src/` (30
 - Keys：`Esc`；Action：Cancel text editing → leave current tool → cancel capture
 - Keys：Double-click；Action：With selection: copy and close; without: full-screen copy
 
+
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
 
 ## MCP configuration
 
@@ -98,6 +110,8 @@ Or stdio:
 
 Tools: `zsnap_capture`, `zsnap_list_displays`, `zsnap_history_list`, `zsnap_history_get`, `zsnap_history_delete`, `zsnap_capabilities`. See [docs/MCP_API.md](docs/MCP_API.md).
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## CLI
 
 - `zsnap-cli --stdio` — MCP over stdio.
@@ -106,6 +120,8 @@ Tools: `zsnap_capture`, `zsnap_list_displays`, `zsnap_history_list`, `zsnap_hist
 - `zsnap-cli --gif --rect 100,100,480,270 --seconds 2 --fps 10 --colors 128 --backend dxgi --out demo.gif` — record an animated GIF (`--backend auto|dxgi|gdi`, `--gif N` for monitor N).
 - `zsnap-cli --monitors` — list monitors with bounds and primary flag.
 - `--no-history` — do not write captured files into history.
+
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
 
 ## Documentation
 
@@ -118,6 +134,8 @@ Tools: `zsnap_capture`, `zsnap_list_displays`, `zsnap_history_list`, `zsnap_hist
 - [docs/verification.md](docs/verification.md) — build and E2E verification evidence.
 - [LICENSE_OVERVIEW.md](LICENSE_OVERVIEW.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [PLATFORM_COMPATIBILITY.md](PLATFORM_COMPATIBILITY.md), [CHANGELOG.md](CHANGELOG.md), [llms.txt](llms.txt).
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## Z-Series Tool System and Repository Links
 
 - Base of the tool system: Z-AgentHub (including the Z-AgentHub RAG information support subsystem).
@@ -125,6 +143,8 @@ Tools: `zsnap_capture`, `zsnap_list_displays`, `zsnap_history_list`, `zsnap_hist
 - Layering: Z-AgentChat is the top-level application; below it sits ZSearch Studio in the middle; the base is Z-AgentHub (with RAG).
 - Retrieval chain: when Z-AgentChat triggers a search, it forwards the request to ZSearch Studio; ZSearch Studio decides by environment whether to search zWiki-LF, and forwards the query to Z-AgentHub RAG at the same time.
 - This repository: This repository is one of the tools in the Z-series tool system; it does not sit directly on the Z-AgentChat → ZSearch Studio → zWiki-LF / Z-AgentHub RAG retrieval chain.
+
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
 
 ### Other Z-series tool repositories
 
@@ -140,10 +160,15 @@ Tools: `zsnap_capture`, `zsnap_list_displays`, `zsnap_history_list`, `zsnap_hist
 - zSDCPP-LF (zSDStudio): https://github.com/PassByYou888/zSDCPP-LF
 - zShell (remote execution studio): https://github.com/PassByYou888/zShell
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## Privacy
 
 All runtime data lives locally: `%APPDATA%\Z-Snap\settings.ini`, `%APPDATA%\Z-Snap\history\index.tsv` plus PNG files; default save folder `%USERPROFILE%\Pictures\Z-Snap`. Nothing is uploaded. Screenshots in this repository were captured on a neutral synthetic desktop drawn by `scripts/demo_backdrop.ps1` and contain no real desktop content, hostnames or user paths.
 
+- Video recording: click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE), [LICENSE_OVERVIEW.md](LICENSE_OVERVIEW.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+

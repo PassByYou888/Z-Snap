@@ -19,7 +19,7 @@ uses
   Z.Snap.GDIText, Z.Snap.UI;
 
 type
-  TSnapResultKind = (srNone, srCopy, srSave, srPin, srAnim);
+  TSnapResultKind = (srNone, srCopy, srSave, srPin, srAnim, srVideo);
 
   TZSnapOverlayForm = class(TForm)
     Surface: TImage;
@@ -125,6 +125,7 @@ const
   CMD_SAVE = 352;
   CMD_PIN = 353;
   CMD_ANIM = 354;
+  CMD_VIDEO = 355;
   ColorTable: array[0..5] of Cardinal = (
     $FFE5484D, $FFF76B15, $FFFFD60A, $FF30A46C, $FF0090FF, $FFFFFFFF);
   SizeTable: array[0..2] of Double = (2.5, 4.5, 7.5);
@@ -364,7 +365,7 @@ begin
       FHasSel := True;
     end;
   ClampSelection;
-  if Kind = srAnim then
+  if (Kind = srAnim) or (Kind = srVideo) then
     begin
       // Animated capture records the live desktop region, not the frozen
       // annotated image; hand the selection rectangle back to the hub in
@@ -374,7 +375,7 @@ begin
       ResultRect.Right := FSel.Right + FOrgX;
       ResultRect.Bottom := FSel.Bottom + FOrgY;
       if ResultRaster <> nil then FreeAndNil(ResultRaster);
-      ResultKind := srAnim;
+      ResultKind := Kind;
       Close;
       Exit;
     end;
@@ -511,7 +512,7 @@ begin
 
   Total := 8 + 8 * BtnW + 7 * Gap + SepW + Gap * 2 + 2 * BtnW + Gap +
     SepW + Gap * 2 + 6 * ColorW + 5 * 2 + Gap + SepW + Gap * 2 + 3 * SizeW + 2 * 2 +
-    Gap + SepW + Gap * 2 + BtnW + Gap + 70 + Gap + 88 + Gap + BtnW + Gap + BtnW + 8;
+    Gap + SepW + Gap * 2 + BtnW + Gap + 70 + Gap + 70 + Gap + 88 + Gap + BtnW + Gap + BtnW + 8;
 
   X := FSel.Left + (SW - Total) * 0.5;
   if X < 8 then X := 8;
@@ -563,6 +564,8 @@ begin
   AddBar(CMD_CANCEL, X, Y, BtnW, BtnW, icClose, '取消 Esc');
   X := X + BtnW + Gap;
   AddBar(CMD_ANIM, X, Y - 1, 70, 36, icGif, '录制动图 GIF Ctrl+G');
+  X := X + 70 + Gap;
+  AddBar(CMD_VIDEO, X, Y - 1, 70, 36, icVideo, '录制视频 MP4/MKV Ctrl+Shift+G');
   X := X + 70 + Gap;
   AddBar(CMD_COPY, X, Y - 1, 88, 36, icCopy, '复制到剪贴板 Enter');
   X := X + 88 + Gap;
@@ -790,6 +793,18 @@ begin
             DEColor(1, 1, 1, 1));
           Continue;
         end;
+      if Cmd = CMD_VIDEO then
+        begin
+          // video recording pill: blue so it pairs visually with the red GIF pill
+          Col := ZHex('#2F6FED');
+          if Hover then Col := ZHex('#4C86F5');
+          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col);
+          ZDrawIcon(D, icVideo, R.Left + 17, (R.Top + R.Bottom) / 2, 15,
+            DEColor(1, 1, 1, 1), 1.7);
+          ZTextL(D, FText, '视频', 12.5, R.Left + 29, (R.Top + R.Bottom) / 2 - 8.5,
+            DEColor(1, 1, 1, 1));
+          Continue;
+        end;
       if Cmd = CMD_COPY then
         begin
           // primary action pill
@@ -943,6 +958,7 @@ begin
             CMD_CANCEL: begin CancelOverlay; Exit; end;
             CMD_COPY: begin FinishOverlay(srCopy); Exit; end;
             CMD_ANIM: begin FinishOverlay(srAnim); Exit; end;
+            CMD_VIDEO: begin FinishOverlay(srVideo); Exit; end;
             CMD_SAVE: begin FinishOverlay(srSave); Exit; end;
             CMD_PIN: begin FinishOverlay(srPin); Exit; end;
           end;
@@ -1281,7 +1297,11 @@ begin
     VK_G:
       if ssCtrl in Shift then
         begin
-          if FHasSel then FinishOverlay(srAnim);
+          if FHasSel then
+            begin
+              if ssShift in Shift then FinishOverlay(srVideo)
+              else FinishOverlay(srAnim);
+            end;
           Key := 0;
         end;
   end;

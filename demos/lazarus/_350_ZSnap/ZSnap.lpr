@@ -18,7 +18,7 @@ uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
   Interfaces, Forms, SysUtils, Classes, Math,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.Snap.Types, Z.Snap.Core, Z.Snap.MCP,
-  ZSnapMainForm, ZSnapOverlayForm, ZSnapPinForm;
+  ZSnapMainForm, ZSnapOverlayForm, ZSnapPinForm, ZSnapVideoEditForm;
 
 function ParamValue(const Key: string): string;
 var
@@ -107,6 +107,7 @@ end;
 
 var
   MainFrm: TZSnapMainForm;
+  EditFrm: TZSnapVideoEditForm;
 
 begin
   if HasSwitch('--version') then
@@ -132,6 +133,20 @@ begin
   if HasSwitch('--capture') then
     begin
       RunCliCapture;
+      Exit;
+    end;
+
+  if HasSwitch('--edit-video') then
+    begin
+      SnapEnableDPIAwareness;
+      RequireDerivedFormResource := True;
+      Application.Scaled := True;
+      Application.Initialize;
+      Application.Title := 'Z-Snap 视频编辑';
+      EditFrm := TZSnapVideoEditForm.Create(Application);
+      EditFrm.LoadVideo(ParamValue('--edit-video'), vcH264, vctMP4, 15, 5000, True);
+      EditFrm.Show;
+      Application.Run;
       Exit;
     end;
 

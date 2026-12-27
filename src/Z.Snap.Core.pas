@@ -244,6 +244,20 @@ begin
               else if SameText(V, 'gdi') then Result.GifBackend := gbGDI
               else Result.GifBackend := gbAuto;
             end;
+          if K = 'VideoCodec' then
+            begin
+              if SameText(V, 'h265') or SameText(V, 'hevc') then Result.VideoCodec := vcH265
+              else Result.VideoCodec := vcH264;
+            end;
+          if K = 'VideoContainer' then
+            begin
+              if SameText(V, 'mkv') then Result.VideoContainer := vctMKV
+              else Result.VideoContainer := vctMP4;
+            end;
+          if K = 'VideoFps' then Result.VideoFps := EnsureRange(StrToIntDef(V, 15), 1, 30);
+          if K = 'VideoBitrateKbps' then Result.VideoBitrateKbps := EnsureRange(StrToIntDef(V, 5000), 500, 40000);
+          if K = 'VideoAudioEnabled' then Result.VideoAudioEnabled := V = '1';
+          if K = 'VideoMaxSeconds' then Result.VideoMaxSeconds := EnsureRange(StrToIntDef(V, 120), 1, 3600);
           if K = 'ThemeOpt' then
             begin
               if V = 'light' then Result.ThemeOpt := tmLight
@@ -286,6 +300,12 @@ begin
     else
       L.Add('GifBackend=auto');
     end;
+    if S.VideoCodec = vcH265 then L.Add('VideoCodec=h265') else L.Add('VideoCodec=h264');
+    if S.VideoContainer = vctMKV then L.Add('VideoContainer=mkv') else L.Add('VideoContainer=mp4');
+    L.Add('VideoFps=' + IntToStr(EnsureRange(S.VideoFps, 1, 30)));
+    L.Add('VideoBitrateKbps=' + IntToStr(EnsureRange(S.VideoBitrateKbps, 500, 40000)));
+    L.Add('VideoAudioEnabled=' + Bool01(S.VideoAudioEnabled));
+    L.Add('VideoMaxSeconds=' + IntToStr(EnsureRange(S.VideoMaxSeconds, 1, 3600)));
     case S.ThemeOpt of
       tmLight: L.Add('ThemeOpt=light');
       tmDark: L.Add('ThemeOpt=dark');

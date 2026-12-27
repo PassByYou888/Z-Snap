@@ -6,7 +6,7 @@
 
 #define MyAppName "Z-Snap"
 #define MyAppDisplayName "Z-Snap 截图"
-#define MyAppVersion "1.1.1"
+#define MyAppVersion "2.0.0"
 #define MyAppPublisher "老张 (PassByYou888)"
 #define MyAppURL "https://github.com/PassByYou888/Z-Snap"
 #define MyAppExeName "ZSnap.exe"

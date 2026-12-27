@@ -16,11 +16,11 @@ uses
   Z.Core, Z.Geometry2D, Z.MemoryRaster;
 
 const
-  C_ZSnap_VERSION = '1.1.1';
+  C_ZSnap_VERSION = '2.0.0';
   C_ZSnap_APP = 'Z-Snap';
   C_ZSnap_MCP_SERVER = 'zsnap-mcp';
   C_ZSnap_MCP_PROTOCOL = '2025-06-18';
-  C_ZSnap_MCP_VERSION = '1.1.1';
+  C_ZSnap_MCP_VERSION = '2.0.0';
   C_ZSnap_MCP_HTTP_PORT = 19893;
   C_ZSnap_MCP_HTTP_PATH = '/mcp';
   C_ZSnap_HOTKEY_DEFAULT_INDEX = 0;
@@ -32,6 +32,8 @@ type
   TSnapSaveFormat = (sfPNG, sfJPEG, sfWebP);
   TSnapThemeOpt = (tmSystem, tmLight, tmDark);
   TSnapGifBackend = (gbAuto, gbDXGI, gbGDI);
+  TSnapVideoCodec = (vcH264, vcH265);
+  TSnapVideoContainer = (vctMP4, vctMKV);
 
   TSnapShape = class
   public
@@ -65,6 +67,12 @@ type
     GifMaxSeconds: Integer;
     GifColors: Integer;
     GifBackend: TSnapGifBackend;
+    VideoCodec: TSnapVideoCodec;
+    VideoContainer: TSnapVideoContainer;
+    VideoFps: Integer;
+    VideoBitrateKbps: Integer;
+    VideoAudioEnabled: Boolean;
+    VideoMaxSeconds: Integer;
   end;
 
   TSnapHistoryItem = record
@@ -90,6 +98,9 @@ function SnapToolCaption(T: TSnapToolKind): string;
 function SnapToolHint(T: TSnapToolKind): string;
 function SnapFormatExt(F: TSnapSaveFormat): string;
 function SnapFormatLabel(F: TSnapSaveFormat): string;
+function SnapVideoCodecLabel(C: TSnapVideoCodec): string;
+function SnapVideoContainerExt(C: TSnapVideoContainer): string;
+function SnapVideoBitrateLabel(Kbps: Integer): string;
 function DefaultSnapSettings: TSnapSettings;
 function SnapColor(R, G, B: Byte; A: Byte = 255): TRasterColor;
 function SnapColorR(C: TRasterColor): Byte;
@@ -169,6 +180,24 @@ begin
   end;
 end;
 
+function SnapVideoCodecLabel(C: TSnapVideoCodec): string;
+begin
+  if C = vcH265 then Result := 'H.265' else Result := 'H.264';
+end;
+
+function SnapVideoContainerExt(C: TSnapVideoContainer): string;
+begin
+  if C = vctMKV then Result := '.mkv' else Result := '.mp4';
+end;
+
+function SnapVideoBitrateLabel(Kbps: Integer): string;
+begin
+  if Kbps >= 1000 then
+    Result := Format('%.1f Mbps', [Kbps / 1000.0])
+  else
+    Result := IntToStr(Kbps) + ' kbps';
+end;
+
 function DefaultSnapSettings: TSnapSettings;
 begin
   Result.HotkeyIndex := C_ZSnap_HOTKEY_DEFAULT_INDEX;
@@ -185,6 +214,12 @@ begin
   Result.GifMaxSeconds := 30;
   Result.GifColors := 256;
   Result.GifBackend := gbAuto;
+  Result.VideoCodec := vcH264;
+  Result.VideoContainer := vctMP4;
+  Result.VideoFps := 15;
+  Result.VideoBitrateKbps := 5000;
+  Result.VideoAudioEnabled := True;
+  Result.VideoMaxSeconds := 120;
 end;
 
 function SnapColor(R, G, B: Byte; A: Byte): TRasterColor;
@@ -268,3 +303,4 @@ begin
 end;
 
 end.
+

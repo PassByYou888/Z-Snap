@@ -34,7 +34,7 @@ type
     icClose, icMinus, icFolder, icCopy, icSave, icPin, icTrash, icUndo, icRedo,
     icSelect, icRect, icEllipse, icArrow, icPen, icMarker, icMosaic, icText,
     icPlus, icMinusSmall, icCheck, icChevronLeft, icChevronRight, icEye,
-    icSpark, icBrush, icClock, icGif);
+    icSpark, icBrush, icClock, icGif, icVideo);
 
 function ZSPalette(Dark: Boolean): TZSPalette;
 function ZHex(const HexRGB: string; A: Single = 1.0): TDEColor;
@@ -616,6 +616,13 @@ begin
         Ln(7, 9.2, 5.2, 9.2); Ln(7, 12, 5.2, 12); Ln(7, 14.8, 5.2, 14.8);
         Ln(17, 9.2, 18.8, 9.2); Ln(17, 12, 18.8, 12); Ln(17, 14.8, 18.8, 14.8);
         Poly([10.2, 8.8, 10.2, 15.2, 15.2, 12]);
+      end;
+    icVideo:
+      begin
+        // camcorder body with side lens cone
+        OBx(3, 6.5, 12, 11);
+        Poly([15.5, 10, 21, 6.5, 21, 17.5, 15.5, 14]);
+        FillCir(9, 12, 2.2);
       end;
   end;
 end;

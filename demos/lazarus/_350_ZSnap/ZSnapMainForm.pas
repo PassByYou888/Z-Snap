@@ -17,7 +17,7 @@ uses
   Dialogs, Registry, Clipbrd, Windows,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
   Z.Snap.Types, Z.Snap.Core, Z.Snap.GDIText, Z.Snap.UI, Z.Snap.MCP,
-  Z.Snap.Anim, ZSnapOverlayForm, ZSnapPinForm, ZSnapRecForm;
+  Z.Snap.Anim, Z.Snap.Video, ZSnapVideoEditForm, ZSnapOverlayForm, ZSnapPinForm, ZSnapRecForm;
 
 const
   WM_ZNAP_MCP_CAPTURE = WM_USER + 77;
@@ -63,6 +63,11 @@ const
   CMD_GIF_FPS_BASE = 210;      // + index (0..3)
   CMD_GIF_COLOR_BASE = 220;    // + index (0..2)
   CMD_GIF_BACKEND_BASE = 230;  // + index (0..2)
+  CMD_VID_FPS_BASE = 240;      // + index (0..3)
+  CMD_VID_BITRATE_BASE = 244;  // + index (0..4)
+  CMD_VID_CODEC_BASE = 250;    // + index (0..1)
+  CMD_VID_CONTAINER_BASE = 253;// + index (0..1)
+  CMD_VID_AUDIO = 260;
   CMD_ITEM_BASE = 1000;
 
 type
@@ -102,7 +107,7 @@ type
     FSelected: Integer;
     FItems: TSnapHistoryArray;
     FThumbs: array of TMRaster;
-    FScrollY, FMaxScroll: Integer;
+    FScrollY, FMaxScroll, FSettingsScroll: Integer;
     FHoverCmd, FPressCmd: Integer;
     FHot: array of record
       Cmd: Integer;
@@ -165,6 +170,7 @@ type
     function RunOverlay(out Kind: TSnapResultKind;
       out AnimRect: Windows.TRect): TMRaster;
     procedure DoAnimCapture(const AnimRect: Windows.TRect; ARestoreMain: Boolean);
+    procedure DoVideoCapture(const AnimRect: Windows.TRect; ARestoreMain: Boolean);
   public
     procedure Repaint;
     procedure HandleMCPCaptureRequest;
@@ -202,6 +208,8 @@ end;
 const
   Hover_None = 0;
   GifFpsTable: array[0..3] of Integer = (8,12,15,20);
+  VideoFpsTable: array[0..3] of Integer = (10,15,20,30);
+  VideoBitrateTable: array[0..4] of Integer = (2000,5000,8000,12000,20000);
   GifColorTable: array[0..2] of Integer = (64,128,256);
   GifBackendCaps: array[0..2] of string = ('自动', 'DXGI 桌面复制', 'GDI 兼容');
   C_INSTANCE_MUTEX_NAME = 'Local\Z-Snap.SingleInstance.7C4E2D51-9B3A-4F0E-9E4D-5A1C2B7D6E30';
@@ -313,6 +321,7 @@ begin
   FPage := 0;
   FSelected := -1;
   FScrollY := 0;
+  FSettingsScroll := 0;
   FMaxScroll := 0;
   FHoverCmd := 0;
   FPressCmd := 0;
@@ -584,6 +593,7 @@ begin
   if FPage <> P then
     begin
       FPage := P;
+      if P = 1 then FSettingsScroll := 0;
       FHoverCmd := 0;
       Repaint;
     end;
@@ -1022,13 +1032,15 @@ var
   TW: Double;
   LabelStr: string;
   Vx: Double;
+  Fx: Double;
   SaveDirLabelW: Double;
 begin
   DrawHeading(D, '设置', '所有选项即时生效并写入 %APPDATA%\Z-Snap\settings.ini');
   X := C_CONTENT_X; W := C_CONTENT_W;
+  D.PushClip(RectV2(0, 126, Surface.Width, Surface.Height));
 
   // --- card: hotkeys
-  Y := 136; H := 118;
+  Y := 136 - FSettingsScroll; H := 118;
   ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
   ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
   ZTextL(D, FText, '全局热键', 13.5, X + 18, Y + 12, FPal.Text);
@@ -1059,7 +1071,7 @@ begin
     end;
 
   // --- card: save & format
-  Y := 270; H := 206;
+  Y := 270 - FSettingsScroll; H := 206;
   ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
   ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
   // row 1: save dir
@@ -1107,7 +1119,7 @@ begin
   ZTextC(D, FText, '框选保存时同时复制一份到剪贴板', 11.5, X + 188, Y + 164, 420, 30, FPal.TextMuted);
 
   // --- card: appearance, history & animated capture
-  Y := 492; H := 244;
+  Y := 492 - FSettingsScroll; H := 244;
   ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
   ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
   ZTextC(D, FText, '界面主题', 13, X + 18, Y + 12, 110, 32, FPal.Text);
@@ -1230,6 +1242,140 @@ begin
     end;
   ZTextC(D, FText, '自动优先 DX11 桌面复制，旧系统回退 GDI · 支持多显示器',
     11, SegX + 2, Y + 202, X + W - SegX - 20, 32, FPal.TextMuted);
+
+  // --- card: video recording (H.264 / H.265 + MP4 / MKV + system audio)
+  Y := 752 - FSettingsScroll; H := 236;
+  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
+  // row 1: codec
+  ZTextC(D, FText, '视频编码', 13, X + 18, Y + 12, 110, 32, FPal.Text);
+  SegX := X + 130;
+  for I := 0 to 1 do
+    begin
+      Active := Ord(FSettings.VideoCodec) = I;
+      ChipW := 92;
+      if I = 0 then LabelStr := 'H.264' else LabelStr := 'H.265';
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, LabelStr, 12, SegX, Y + 12, ChipW, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_VID_CODEC_BASE + I) then
+              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 12, SegX, Y + 12, ChipW, 32, FPal.Text);
+        end;
+      AddHot(CMD_VID_CODEC_BASE + I, SegX, Y + 12, ChipW, 32);
+      SegX := SegX + ChipW + 8;
+    end;
+  // container choice on same row
+  SegX := SegX + 14;
+  for I := 0 to 1 do
+    begin
+      Active := Ord(FSettings.VideoContainer) = I;
+      ChipW := 74;
+      if I = 0 then LabelStr := 'MP4' else LabelStr := 'MKV';
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, LabelStr, 12, SegX, Y + 12, ChipW, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_VID_CONTAINER_BASE + I) then
+              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 12, SegX, Y + 12, ChipW, 32, FPal.Text);
+        end;
+      AddHot(CMD_VID_CONTAINER_BASE + I, SegX, Y + 12, ChipW, 32);
+      SegX := SegX + ChipW + 6;
+    end;
+  ZTextC(D, FText, 'H.264 兼容最好 · H.265 同画质体积更小 · 纯 Pascal 编码',
+    11, SegX + 4, Y + 12, X + W - SegX - 16, 32, FPal.TextMuted);
+
+  ZBox(D, X + 18, Y + 52, W - 36, 1, FPal.Border);
+  // row 2: fps
+  ZTextC(D, FText, '视频帧率', 13, X + 18, Y + 60, 110, 32, FPal.Text);
+  SegX := X + 130;
+  for I := 0 to 3 do
+    begin
+      Active := FSettings.VideoFps = VideoFpsTable[I];
+      ChipW := 62;
+      LabelStr := IntToStr(VideoFpsTable[I]) + ' fps';
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 60, ChipW, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 60.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 60, ChipW, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_VID_FPS_BASE + I) then
+              ZFillRR(D, SegX, Y + 60, ChipW, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 60, ChipW, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 60.5, ChipW - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 60, ChipW, 32, FPal.Text);
+        end;
+      AddHot(CMD_VID_FPS_BASE + I, SegX, Y + 60, ChipW, 32);
+      SegX := SegX + ChipW + 6;
+    end;
+  ZTextC(D, FText, '最长 ' + IntToStr(FSettings.VideoMaxSeconds) + ' 秒后自动停止 · 录后自动进入时间线编辑',
+    11, SegX + 4, Y + 60, X + W - SegX - 16, 32, FPal.TextMuted);
+
+  ZBox(D, X + 18, Y + 100, W - 36, 1, FPal.Border);
+  // row 3: bitrate
+  ZTextC(D, FText, '目标码率', 13, X + 18, Y + 108, 110, 32, FPal.Text);
+  SegX := X + 130;
+  for I := 0 to 4 do
+    begin
+      Active := FSettings.VideoBitrateKbps = VideoBitrateTable[I];
+      ChipW := 76;
+      LabelStr := SnapVideoBitrateLabel(VideoBitrateTable[I]);
+      if Active then
+        begin
+          ZFillRR(D, SegX, Y + 108, ChipW, 32, 8, FPal.AccentSoft2);
+          ZStrokeRR(D, SegX + 0.5, Y + 108.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 108, ChipW, 32, FPal.Accent);
+        end
+      else
+        begin
+          if Hover(CMD_VID_BITRATE_BASE + I) then
+              ZFillRR(D, SegX, Y + 108, ChipW, 32, 8, FPal.SurfaceHover)
+          else
+              ZFillRR(D, SegX, Y + 108, ChipW, 32, 8, FPal.SurfaceAlt);
+          ZStrokeRR(D, SegX + 0.5, Y + 108.5, ChipW - 1, 31, 8, FPal.Border, 1);
+          ZTextC(D, FText, LabelStr, 11.5, SegX, Y + 108, ChipW, 32, FPal.Text);
+        end;
+      AddHot(CMD_VID_BITRATE_BASE + I, SegX, Y + 108, ChipW, 32);
+      SegX := SegX + ChipW + 6;
+    end;
+  ZTextC(D, FText, '码率越高越清晰、文件越大；录制时按 QP 保画质，导出编辑可用 ABR',
+    11, SegX + 4, Y + 108, X + W - SegX - 16, 32, FPal.TextMuted);
+
+  ZBox(D, X + 18, Y + 148, W - 36, 1, FPal.Border);
+  // row 4: system audio
+  ZTextC(D, FText, '系统声音', 13, X + 18, Y + 156, 110, 32, FPal.Text);
+  Toggle(D, CMD_VID_AUDIO, X + 130, Y + 160, FSettings.VideoAudioEnabled);
+  ZTextC(D, FText, '录制时通过 MiniAudio WASAPI 环回实时采集系统声音并与画面同步混入；无音频设备时自动降级为无声视频',
+    11.5, X + 188, Y + 156, X + W - X - 208, 32, FPal.TextMuted);
+
+  D.PopClip;
+  // scroll indicator
+  if FSettingsScroll > 0 then
+    begin
+      Fx := Surface.Width - 14;
+      ZFillRR(D, Fx, 140, 4, Surface.Height - 172, 2, FPal.SurfaceAlt);
+      ZFillRR(D, Fx, 140 + (Surface.Height - 172) * (FSettingsScroll / 260.0), 4, 60, 2, FPal.Accent);
+    end;
 end;
 
 procedure TZSnapMainForm.PaintMCP(D: TDrawEngine);
@@ -1669,6 +1815,96 @@ begin
     end;
 end;
 
+procedure TZSnapMainForm.DoVideoCapture(const AnimRect: Windows.TRect; ARestoreMain: Boolean);
+var
+  Opt: TSnapVideoOptions;
+  Rec: TSnapVideoRecorder;
+  Hud: TZSnapRecForm;
+  Ed: TZSnapVideoEditForm;
+  OutPath, FileName, Msg, Ext, SavedPath: string;
+  WasHidden: Boolean;
+  N: Integer;
+  Dir: string;
+begin
+  if (AnimRect.Right <= AnimRect.Left) or (AnimRect.Bottom <= AnimRect.Top) then Exit;
+  WasHidden := not ARestoreMain;
+  if Visible then Hide;
+  Opt := SnapVideoDefaultOptions;
+  Opt.Codec := FSettings.VideoCodec;
+  Opt.Container := FSettings.VideoContainer;
+  Opt.FPS := EnsureRange(FSettings.VideoFps, 1, 30);
+  Opt.MaxSeconds := EnsureRange(FSettings.VideoMaxSeconds, 1, 3600);
+  Opt.BitrateKbps := EnsureRange(FSettings.VideoBitrateKbps, 500, 40000);
+  Opt.AudioEnabled := FSettings.VideoAudioEnabled;
+  Opt.Backend := sabAuto;
+
+  Dir := FSettings.SaveDir;
+  SnapEnsureDir(Dir);
+  Ext := SnapVideoContainerExt(Opt.Container);
+  FileName := 'ZSnap_Video_' + FormatDateTime('yyyymmdd_hhnnss', Now) + '.' + Ext;
+  OutPath := IncludeTrailingPathDelimiter(Dir) + FileName;
+  N := 1;
+  while FileExists(OutPath) do
+    begin
+      Inc(N);
+      FileName := 'ZSnap_Video_' + FormatDateTime('yyyymmdd_hhnnss', Now) +
+        '_' + IntToStr(N) + '.' + Ext;
+      OutPath := IncludeTrailingPathDelimiter(Dir) + FileName;
+    end;
+
+  Msg := '';
+  SavedPath := '';
+  Rec := TSnapVideoRecorder.Create(AnimRect, Opt, OutPath);
+  Hud := TZSnapRecForm.Create(Application);
+  try
+    Hud.StartVideoRecording(Rec, Types.Rect(AnimRect.Left, AnimRect.Top,
+      AnimRect.Right, AnimRect.Bottom));
+    if Hud.ErrorText = '' then
+        Hud.ShowModal;
+    if Hud.WasSaved then
+      begin
+        SavedPath := Hud.SavedFile;
+        Msg := '已保存视频：' + ExtractFileName(Hud.SavedFile) + ' · ' +
+          SnapVideoCodecLabel(Opt.Codec) + ' · ' + IntToStr(Hud.SavedFrames) + ' 帧';
+        if Rec.AudioCaptured then
+          Msg := Msg + ' · 含系统声音'
+        else if Opt.AudioEnabled then
+          Msg := Msg + ' · 未捕获系统声音（设备不可用）';
+      end
+    else if Hud.ErrorText <> '' then
+        Msg := '视频录制失败：' + Hud.ErrorText;
+  finally
+    Hud.Free;
+    Rec.Free;
+  end;
+  // open the timeline editor automatically for a freshly recorded clip
+  if (SavedPath <> '') and FileExists(SavedPath) then
+    begin
+      Ed := TZSnapVideoEditForm.Create(Application);
+      try
+        Ed.LoadVideo(SavedPath, Opt.Codec, Opt.Container, Opt.Fps,
+          Opt.BitrateKbps, Opt.AudioEnabled);
+        Ed.ShowModal;
+      finally
+        Ed.Free;
+      end;
+    end;
+  if not WasHidden then
+    begin
+      Show;
+      BringToFront;
+      if Msg <> '' then ShowToast(Msg);
+      Repaint;
+    end
+  else if Msg <> '' then
+    begin
+      try
+        TrayIcon.Hint := 'Z-Snap 视频 — ' + Msg;
+      except
+      end;
+    end;
+end;
+
 procedure TZSnapMainForm.DoCaptureAction;
 var
   R: TMRaster;
@@ -1694,6 +1930,12 @@ begin
     begin
       if R <> nil then R.Free;
       DoAnimCapture(AnimRect, not WasHidden);
+      Exit;
+    end;
+  if Kind = srVideo then
+    begin
+      if R <> nil then R.Free;
+      DoVideoCapture(AnimRect, not WasHidden);
       Exit;
     end;
   if (R = nil) or (Kind = srNone) then
@@ -1974,6 +2216,49 @@ begin
       Repaint;
       Exit;
     end;
+  if (Cmd >= CMD_VID_FPS_BASE) and (Cmd < CMD_VID_FPS_BASE + 4) then
+    begin
+      FSettings.VideoFps := VideoFpsTable[Cmd - CMD_VID_FPS_BASE];
+      SnapSettingsSave(FSettings);
+      ShowToast('视频帧率：' + IntToStr(FSettings.VideoFps) + ' fps');
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_VID_BITRATE_BASE) and (Cmd < CMD_VID_BITRATE_BASE + 5) then
+    begin
+      FSettings.VideoBitrateKbps := VideoBitrateTable[Cmd - CMD_VID_BITRATE_BASE];
+      SnapSettingsSave(FSettings);
+      ShowToast('视频码率：' + SnapVideoBitrateLabel(FSettings.VideoBitrateKbps));
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_VID_CODEC_BASE) and (Cmd < CMD_VID_CODEC_BASE + 2) then
+    begin
+      if Cmd = CMD_VID_CODEC_BASE then FSettings.VideoCodec := vcH264
+      else FSettings.VideoCodec := vcH265;
+      SnapSettingsSave(FSettings);
+      ShowToast('视频编码：' + SnapVideoCodecLabel(FSettings.VideoCodec));
+      Repaint;
+      Exit;
+    end;
+  if (Cmd >= CMD_VID_CONTAINER_BASE) and (Cmd < CMD_VID_CONTAINER_BASE + 2) then
+    begin
+      if Cmd = CMD_VID_CONTAINER_BASE then FSettings.VideoContainer := vctMP4
+      else FSettings.VideoContainer := vctMKV;
+      SnapSettingsSave(FSettings);
+      ShowToast('视频封装：' + UpperCase(SnapVideoContainerExt(FSettings.VideoContainer)));
+      Repaint;
+      Exit;
+    end;
+  if Cmd = CMD_VID_AUDIO then
+    begin
+      FSettings.VideoAudioEnabled := not FSettings.VideoAudioEnabled;
+      SnapSettingsSave(FSettings);
+      if FSettings.VideoAudioEnabled then ShowToast('录制系统声音：开')
+      else ShowToast('录制系统声音：关');
+      Repaint;
+      Exit;
+    end;
   case Cmd of
     CMD_CAPTURE, CMD_EMPTY_CAPTURE: DoCaptureAction;
     CMD_CLEAR_HISTORY: DoClearHistory;
@@ -2116,12 +2401,20 @@ procedure TZSnapMainForm.SurfaceMouseWheel(Sender: TObject; Shift: TShiftState;
 var
   Step: Integer;
 begin
-  if FPage <> 0 then Exit;
   Step := WheelDelta div 120;
   if Step = 0 then
     begin
       if WheelDelta > 0 then Step := 1 else Step := -1;
     end;
+  if FPage = 1 then
+    begin
+      FSettingsScroll := EnsureRange(FSettingsScroll - Step * 80, 0, 260);
+      FHoverCmd := 0;
+      Handled := True;
+      Repaint;
+      Exit;
+    end;
+  if FPage <> 0 then Exit;
   FScrollY := FScrollY - Step * 110;
   ClampScroll;
   EnsureThumbs;
@@ -2163,3 +2456,8 @@ end;
 initialization
   SnapMCPInteractiveCapture := @MCPRegionBridge;
 end.
+
+
+
+
+
