@@ -4,7 +4,7 @@
 
 - 仓库主页：<https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - 许可协议：GPL-3.0-or-later（Copyright (C) 2026 老张 / PassByYou888）
-- 当前版本：v2.2.0（Windows 10 / 11 x64）
+- 当前版本：v2.3.0（Windows 10 / 11 x64）
 
 ![Z-Snap 主界面（深色）](demos/screenshots/main_history_selected_dark.png)
 
@@ -25,6 +25,7 @@
   - 动图录制：框选后点工具栏「动图」或按 `Ctrl + G`，实时录制选区为循环 GIF；优先使用 Windows 8+ 的 DXGI Desktop Duplication 硬件级桌面复制，老系统或不可用时自动回退 GDI BitBlt；多显示器按虚拟桌面坐标自动合成。
   - 录制中显示置顶录制浮窗（计时、帧数、后端徽标、进度条、停止 / 取消），默认不写入录制画面；帧率 8 / 12 / 15 / 20 fps、64 / 128 / 256 色、默认最长 30 秒，按实测帧间隔回放不加速不变速。
   - 视频录制：框选后点工具栏「视频」或按 `Ctrl + Shift + G`，录制选区为 MP4 / MKV（H.264 或 H.265 编码可选、10–30 fps、2M–20M 码率），录制中通过 MiniAudio WASAPI loopback 实时采集系统声音并与画面同步；录完自动打开时间线编辑器，可裁剪起止、旋转、缩放、改码率/编码/封装重新导出。
+  - 整窗截图（QQ / OBS 式点选窗口）：热键唤起悬浮层后不拖拽，移动鼠标即高亮光标下的顶层窗口并显示标题与尺寸胶囊；单击直接截取整个窗口，即使被其他窗口遮挡也能还原完整内容（Windows 10 2004+ 优先 WGC，旧系统回退 PrintWindow，再回退 BitBlt）；截取后自动进入标注工具条，复制 / 保存 / 动图 / 视频 / 双编辑器流程不变；支持多显示器与混合 DPI。`zsnap-cli --list-windows` 与 `--capture-window <hwnd>` 提供脚本入口。
 - GIF 编解码为内置纯 Pascal 实现（`Z.GIF.*` 5 个单元，LZW 编码 / 解码），流式逐帧编码，不依赖任何外部 GIF 库或命令行工具。
   - 截图历史本地落盘，卡片式缩略图浏览，可回看、复制、固定、另存、定位文件与删除；默认保留 120 条，不上传任何云端。
   - 深色 / 浅色 / 跟随系统三态主题，界面文案全程中文。
@@ -40,6 +41,12 @@
 ![框选工具条的「动图」按钮](demos/screenshots/overlay_anim_button.png)
 
 ![录制浮窗](demos/screenshots/recording_hud.png)
+
+**整窗截图（悬停高亮 → 单击截取被遮挡窗口）**
+
+![悬停高亮光标下的窗口](demos/screenshots/window_capture_hover.png)
+
+![单击截取整窗并进入标注工具条（遮挡内容已完整还原）](demos/screenshots/window_capture_after.png)
 
 **截图历史工作台**
 
@@ -93,7 +100,7 @@
 
 ### 直接运行（推荐）
 
-1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-2.2.0-win64-portable.zip`，或下载 `ZSnap-Setup-2.2.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
+1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-2.3.0-win64-portable.zip`，或下载 `ZSnap-Setup-2.3.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
 2. 解压后双击 `ZSnap.exe`（与 `zsnap-cli.exe`、`zsnap.ico` 放在同一目录）。
 3. 按 `Alt + A`（若被占用会自动切换到可用预设，主界面左下角会显示当前生效热键）开始截图。
 

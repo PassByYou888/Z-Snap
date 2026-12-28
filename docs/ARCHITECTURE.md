@@ -13,6 +13,7 @@ Z-Snap/
 │  ├─ Z.Snap.IME.pas            输入法辅助常量
 │  ├─ Z.Snap.MCP.pas            MCP 工具、JSON-RPC、HTTP 服务端、stdio
 │  ├─ Z.Snap.Anim.pas           动图抓取引擎：DXGI Desktop Duplication + GDI 回退 + 多屏合成 + 流式 GIF 录制
+│  ├─ Z.Snap.WinCapture.pas     整窗拾取 + WGC / PrintWindow / BitBlt 三级窗口捕获（纯 Pascal）
 │  ├─ Z.GIF.Types.pas           GIF 类型 / 调色板 / 头尾结构（纯 Pascal）
 │  ├─ Z.GIF.LZW.pas             GIF LZW 编码 / 解码
 │  ├─ Z.GIF.Decoder.pas         纯 Pascal GIF 解码器
@@ -31,7 +32,7 @@ Z-Snap/
 │  ├─ ZSnapPinForm.pas / .lfm           置顶贴图窗
 │  └─ ZSnapRecForm.pas / .lfm           动图录制浮动 HUD（Z.DrawEngine 自绘，捕获排除）
 ├─ tests/anim_selfcheck.lpr     动图引擎 + Z.GIF 独立自检程序（FPC 可编）
-├─ demos/screenshots/           17 张实机界面截图 + 1 张标注成品图
+├─ demos/screenshots/           19 张实机界面截图 + 1 张标注成品图
 ├─ demos/anim_demo.gif          实机录制的动图设置页演示
 ├─ docs/                        产品 / 设计 / UI / 评审 / 架构 / MCP / 验证
 ├─ scripts/                     演示桌面、全流程截图、PrintWindow 取证、构建与打包脚本
@@ -45,7 +46,7 @@ Z-Snap/
 
 ```mermaid
 flowchart LR
-  Host[ZSnap*.pas/.lfm 窗体与 CLI] --> Snap[Z.Snap.* 8 个业务单元]
+  Host[ZSnap*.pas/.lfm 窗体与 CLI] --> Snap[Z.Snap.* 9 个业务单元]
   Snap --> GIF[Z.GIF.* 纯 Pascal GIF 编解码 5 单元]
   Snap --> Z[Z.DrawEngine / Z.MemoryRaster / Z.Geometry2D / Z.Core]
   Z --> Agg[Z.Agg.* AggPasMod]
@@ -92,6 +93,8 @@ classDiagram
 - 决策：多显示器按虚拟桌面坐标求每个输出与选区的交集，各适配器独立 D3D11 设备 + Duplication，逐帧合成完整选区；取舍：多设备枚举复杂度；理由：跨屏选区必须一次录全，且不依赖单个适配器
 - 决策：录制 HUD 调用 `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE=0x11)`（失败回退 `WDA_MONITOR=1`）；取舍：旧系统上 HUD 会黑块；理由：默认录制结果不包含录制器自身
 - 决策：GIF 流式逐帧编码，上一帧在实际采集下一帧时按真实间隔写入延迟；取舍：最后一帧用名义帧延迟；理由：边录边编码内存恒定，且不同匀速采集不会让动图变速
+- 决策：整窗截图优先 Windows Graphics Capture（WGC），失败回退 PrintWindow(PW_RENDERFULLCONTENT) 再回退 BitBlt；取舍：WGC 需 Windows 10 2004+ 与 D3D11/WinRT 动态调用；理由：只有 WGC 能稳定抓取被其他窗口遮挡的完整窗口内容，旧系统与受限环境仍可用 PrintWindow/BitBlt 拿到窗口自身画面
+- 决策：捕获后的整窗不是替换冻结帧尺寸，而是把整窗画面贴回原屏幕位置并设为选区，覆盖层保持全屏；取舍：多一次屏幕内粘贴；理由：标注工具条在窄窗口下不会裁切，且保留周边桌面上下文，复制结果仍只含选区
 - 决策：启动阶段调用 `SnapEnableDPIAwareness`（动态 `SetProcessDpiAwarenessContext(-4)` → `SetProcessDpiAwareness(2)` → `SetProcessDPIAware`）；取舍：高 DPI 下坐标按物理像素；理由：DXGI 桌面复制输出物理像素，选区与录制坐标必须一致
 
 
@@ -100,9 +103,9 @@ classDiagram
 - 编译器：Lazarus 4.8（FPC 3.2.2），目标 Windows x64。
 - 构建命令见 `README.md`；产物 `demos/lazarus/Binary/ZSnap.exe`、`zsnap-cli.exe`、`zsnap.ico`。
 - 图标加载：`ZSnapMainForm.FormCreate` 在创建托盘前从可执行文件同目录加载 `zsnap.ico`（存在时）。
-- 单实例（2.2.0）：`ZSnapSingleInstanceCheck` 在 GUI 分支进入 `Application.Initialize` 之前获取会话级命名互斥量 `Local\Z-Snap.SingleInstance.*`；已在运行则由第二实例置位命名事件 `Local\Z-Snap.Activate.*` 后退出。主窗体 200 ms 定时器消费事件，执行 `Show` / 还原最小化 / `BringWindowToTop` / `SetForegroundWindow`；`--capture`、`--stdio`、`--version` 在互斥检查之前处理，不受影响。
+- 单实例（2.3.0）：`ZSnapSingleInstanceCheck` 在 GUI 分支进入 `Application.Initialize` 之前获取会话级命名互斥量 `Local\Z-Snap.SingleInstance.*`；已在运行则由第二实例置位命名事件 `Local\Z-Snap.Activate.*` 后退出。主窗体 200 ms 定时器消费事件，执行 `Show` / 还原最小化 / `BringWindowToTop` / `SetForegroundWindow`；`--capture`、`--stdio`、`--version` 在互斥检查之前处理，不受影响。
 - 构建入口：`pmmake.pms`（项目根，显式双工程，`pmmake pmmake.pms --build --mode=Release`）或直接 `lazbuild demos\lazarus\_350_ZSnap\ZSnap.lpi` / `zsnap-cli.lpi`。
-- 安装包：`installer/zsnap.iss`（Inno Setup 6 脚本，安装现成 Binary 产物；已编译产出 `release/ZSnap-Setup-2.2.0.exe`；附官方简体中文语言文件 `installer/ChineseSimplified.isl`）；无 Inno Setup 环境时使用 `scripts/build_release.ps1` 生成便携 zip 与 SHA-256。
+- 安装包：`installer/zsnap.iss`（Inno Setup 6 脚本，安装现成 Binary 产物；已编译产出 `release/ZSnap-Setup-2.3.0.exe`；附官方简体中文语言文件 `installer/ChineseSimplified.isl`）；无 Inno Setup 环境时使用 `scripts/build_release.ps1` 生成便携 zip 与 SHA-256。
 
 ## 6. 扩展点
 

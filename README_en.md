@@ -4,7 +4,7 @@
 
 - Repositories: <https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - License: GPL-3.0-or-later (Copyright (C) 2026 老张 / PassByYou888)
-- Version: v2.2.0 (Windows 10 / 11 x64)
+- Version: v2.3.0 (Windows 10 / 11 x64)
 
 ![Z-Snap workbench (dark)](demos/screenshots/main_history_selected_dark.png)
 
@@ -22,6 +22,7 @@
 - **Single instance.** Launching `ZSnap.exe` again signals the running GUI to show or restore its window instead of creating another tray icon or a hotkey conflict; CLI modes (`--capture`, `--stdio`, `--version`) stay independent.
 - **MCP server.** JSON-RPC 2.0 (protocol `2025-06-18`) over HTTP `127.0.0.1:19893/mcp` and stdio via `zsnap-cli.exe --stdio`, exposing 6 tools.
 - **Video recording.** Click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
+- **Whole-window pick (QQ / OBS style).** After the hotkey opens the freeze overlay, simply hover: the top-level window under the cursor is highlighted with a title/size pill. Click to capture the entire window even when it is covered by other windows (Windows Graphics Capture on Windows 10 2004+, PrintWindow fallback, then BitBlt). The capture enters the normal annotation toolbar; multi-monitor and mixed-DPI aware. CLI: `zsnap-cli --list-windows`, `zsnap-cli --capture-window <hwnd>`.
 
 ## Animated GIF recording
 
@@ -32,6 +33,14 @@ After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floa
 ![GIF button on the selection toolbar](demos/screenshots/overlay_anim_button.png)
 
 ![Recording HUD](demos/screenshots/recording_hud.png)
+
+## Whole-window capture
+
+Hover to highlight the top-level window under the cursor, click to capture the full window even if another window covers it, then annotate/copy/save as usual.
+
+![Hover highlight](demos/screenshots/window_capture_hover.png)
+
+![Captured window restored with cover removed](demos/screenshots/window_capture_after.png)
 
 
 ## Real capture flow
@@ -45,7 +54,7 @@ After selecting a region, press `Ctrl + G` or click **动图** (GIF) on the floa
 
 ## Quick start
 
-1. Download `ZSnap-2.2.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.2.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
+1. Download `ZSnap-2.3.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.3.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
 2. Extract and run `ZSnap.exe` next to `zsnap-cli.exe` and `zsnap.ico`.
 3. Press `Alt + A` (or whichever preset is shown as active) and start capturing.
 

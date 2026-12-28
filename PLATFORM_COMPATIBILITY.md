@@ -37,8 +37,8 @@
 - **置顶贴图窗**：`ZSnapPinForm` 已编译并在 `Ctrl + Shift + Enter` 路径接入，但未产出实机截图。
 - **设置页每项交互**：历史页选中 / 主题双套截图、设置页渲染、MCP 页与关于页已实拍验证；设置项逐项点击（切换格式、改保存目录、切主题）未全部纳入自动脚本。
 - **系统主题**：`ThemeOpt=system` 按 Windows 应用主题判断深 / 浅；Windows 10 的「浅色应用模式」判定路径未单独验证。
-- **安装包**：`installer/zsnap.iss` 已用 Inno Setup 6.7.3 编译出 `release/ZSnap-Setup-2.2.0.exe`，并完成静默安装 / 卸载实测（见 `docs/verification.md`）；使用官方 issrc 简体中文语言文件 `installer/ChineseSimplified.isl`。便携 zip 仍由 `scripts/build_release.ps1` 生成。
-- **单实例**：2.2.0 已实现会话级命名互斥量 + 命名激活事件：重复启动 GUI 会唤醒已有主窗口并退出，不再产生多托盘或多热键冲突；命令行模式独立运行。已在单机实测隐藏窗口唤醒、最小化还原与退出后可重新启动。
+- **安装包**：`installer/zsnap.iss` 已用 Inno Setup 6.7.3 编译出 `release/ZSnap-Setup-2.3.0.exe`，并完成静默安装 / 卸载实测（见 `docs/verification.md`）；使用官方 issrc 简体中文语言文件 `installer/ChineseSimplified.isl`。便携 zip 仍由 `scripts/build_release.ps1` 生成。
+- **单实例**：2.3.0 已实现会话级命名互斥量 + 命名激活事件：重复启动 GUI 会唤醒已有主窗口并退出，不再产生多托盘或多热键冲突；命令行模式独立运行。已在单机实测隐藏窗口唤醒、最小化还原与退出后可重新启动。
 - **Windows Defender / SmartScreen**：便携包未做代码签名，首次运行可能出现 SmartScreen 提示；需用户选择「仍要运行」。
 
 ## 5. 性能基线（定性）

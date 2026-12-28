@@ -2,6 +2,19 @@
 
 本项目遵循语义化版本；版本号与 `src/Z.Snap.Types.pas` 的 `C_ZSnap_VERSION` 保持一致。
 
+## v2.3.0（2026-12-28）整窗截图：悬停高亮窗口、单击截取被遮挡窗口
+
+### 新增
+
+- **QQ / OBS 式整窗截图**：
+  - 新增纯 Pascal 单元 `src/Z.Snap.WinCapture.pas`：`SnapWindowAtPoint` 按 Z 序拾取光标下顶层窗口（跳过自身进程、最小化、不可见、透明点击穿透、DWM Cloaked、桌面 Progman/WorkerW），用 DWM 扩展边框计算窗口可见矩形。
+  - `SnapCaptureWindow` 三级回退：**Windows Graphics Capture（WGC）** 优先（Windows 10 2004+，D3D11 + WinRT 动态 COM 调用，可抓取被其他窗口遮挡的完整窗口内容）→ **PrintWindow(PW_RENDERFULLCONTENT)** → **BitBlt**；全失败时返回分段诊断；最小化与 Cloaked 窗口给出明确提示。
+  - 悬停悬浮层时实时高亮光标下窗口（暗化其余区域、显示标题与尺寸胶囊）；单击直接捕获整窗并将其画面贴入冻结帧、自动成为选区，保留原有标注 / 复制 / 保存 / 动图 / 视频 / PaintFE / Z-Shotcut-LF 全流程；拖动超过 3px 仍按原矩形框选处理。
+  - 捕获后覆盖层保持全屏，标注工具条在小尺寸窗口下也能完整显示；捕获结果粘贴在窗口原屏幕位置，保留桌面上下文。
+  - 多显示器虚拟桌面坐标与混合 DPI 感知；`C_ZSnap_VERSION` / MCP 版本升至 `2.3.0`。
+- **CLI**：`zsnap-cli --list-windows` 列出可见顶层窗口（hwnd / pid / 可见矩形 / 最小化 / Cloaked / 类名 / 标题）；`zsnap-cli --capture-window <hwnd|0xhex> [--out file] [--no-history]` 输出 `backend=WGC|PrintWindow|BitBlt` 与诊断信息。
+- **公开截图与验证**：新增 `demos/screenshots/window_capture_hover.png`、`window_capture_after.png`；`docs/verification.md` 增补第 13 节实测记录（遮挡窗口中心像素校验、GUI 悬停/单击/Enter 复制剪贴板）。
+
 ## v2.2.0（2026-12-28）Z-Shotcut-LF 视频编辑器接入：高级编辑并载回
 
 ### 新增

@@ -1,7 +1,7 @@
 {
   "project": "Z-Snap",
-  "version": "2.2.0",
-  "release_date": "2026-12-27",
+  "version": "2.3.0",
+  "release_date": "2026-12-28",
   "license": "GPL-3.0-or-later",
   "author": "老张 (PassByYou888)",
   "platform": "Windows x64",
@@ -13,25 +13,25 @@
   "binaries": [
     {
       "file": "ZSnap.exe",
-      "bytes": 15076864,
-      "sha256": "445f5ded978d55a7bb765a18b007e4b45b2f6fe2b45ef4c07b09b33506f6cdc1"
+      "bytes": 15187968,
+      "sha256": "fbbcd6018a8bbe22ecce8124f0148376be503cc9c6431173b849ea9fece91b91"
     },
     {
       "file": "zsnap-cli.exe",
-      "bytes": 12391424,
-      "sha256": "bd8b268e9755835f2c14917ca723a5b5c1aed624bb78fc7a7b56e046e5223af9"
+      "bytes": 12413440,
+      "sha256": "03c87fed623e5fffe387bb513b4990bbf5d70c4f9319457a3272b0e29e4f253a"
     }
   ],
   "release": [
     {
-      "file": "ZSnap-2.2.0-win64-portable.zip",
-      "bytes": 24084337,
-      "sha256": "e0f58181a96d485d3e605f5edba46ea921c83d31feb3b88b7fd2d573197e03f4"
+      "bytes": 45242951,
+      "file": "ZSnap-2.3.0-win64-portable.zip",
+      "sha256": "f978fa9c23abf1353d57aab8714b92c76af212935cfeeba57da895165ef931e1"
     },
     {
-      "file": "ZSnap-Setup-2.2.0.exe",
-      "bytes": 24087101,
-      "sha256": "889e885b3591f591d0f1d0d8afe9440edb680b5454634061a86ba7f329e8a298"
+      "bytes": 37929239,
+      "file": "ZSnap-Setup-2.3.0.exe",
+      "sha256": "d88fd2a6b62eda453175bc4f14b123e8e7b33a53cf60ded36bd90af273f88c0a"
     }
   ],
   "mcp": {
@@ -152,6 +152,20 @@
       "height": 760,
       "bytes": 54393,
       "sha256": "62e780653fd074f773c1bbda98c5865b40fb68de07caeb92dfa6f07c5f864a83"
+    },
+    {
+      "file": "window_capture_hover.png",
+      "width": 880,
+      "height": 600,
+      "bytes": 79209,
+      "sha256": "81d46aa24d97862ba0de3173e361833ac998465986dcd159f970aedf7c6b6769"
+    },
+    {
+      "file": "window_capture_after.png",
+      "width": 1160,
+      "height": 840,
+      "bytes": 107607,
+      "sha256": "15c2907f2936485f3a15f05cdf4abff77078fa642c73a4a3edb561b762df73d4"
     }
   ]
 }

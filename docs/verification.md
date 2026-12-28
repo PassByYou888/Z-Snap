@@ -134,7 +134,7 @@
 - 历史编辑路径：历史页选中卡片 → 「编辑」→ PaintFE 打开该历史图 → 按 B 画两笔 → `Ctrl + Enter`：PaintFE 0.2 s 内退出，同一条历史记录原地更新（ID 不变、时间刷新、大小 61,883 B → 66,156 B、SHA-256 变化），条目数量不变、无新增副本，缩略图刷新。
 - 备注：PaintFE 冷启动首 1–1.5 s 窗口标题为 `Untitled-1`，随后切到 `edit_*_in.png`；宿主按进程退出轮询，不依赖标题。自动化连续发送两次 `Ctrl + Enter` 更稳健（画笔落笔后立即发送首键在自动化环境偶有丢失，正常交互无影响）。
 
-## 12. 2.2.0 Z-Shotcut-LF 视频编辑器宿主往返验证
+## 12. 2.3.0 Z-Shotcut-LF 视频编辑器宿主往返验证
 
 ### 构建与环境
 
@@ -157,3 +157,29 @@
 - 设置页滚动到底部可见「视频编辑器」卡片：未配置时显示「未配置 · 点击「选择…」指定 Z-Shotcut-LF 的 shotcut.exe（便携版 app 目录）」；右侧「选择…」「自动探测」按钮可用；下排同一位置展示 PaintFE 编辑器与视频编辑器两张卡片，文字与按钮无越界。
 - 修复测试中发现的提示行越界：提示文字改用面板裁剪区并截断超长错误信息；最终截图中「提示：已应用 Z-Shotcut-LF 编辑结果」「提示：已取消 Z-Shotcut-LF 编辑，保留原视频」均完整显示在输出参数卡片内。
 - 宿主编译/打包注意：FPC `TProcess.Environment` 不可只写 `PATH` 一项（会覆盖整个环境块导致 Shotcut 内 `LF_LoadLibrary` 失败），最终实现继承父进程环境，不修改环境块。
+
+## 13. 2.3.0 整窗截图验证（WGC / PrintWindow / 遮挡还原 / GUI 点选）
+
+### 构建与环境
+
+- `lazbuild ZSnap.lpi --build-mode=Release` 与 `lazbuild zsnap-cli.lpi --build-mode=Release` 均通过；新增 `src/Z.Snap.WinCapture.pas` 编译链接正常。
+- 环境：Windows 11 x64，1920×1080 单屏；FPC 3.2.2 x86_64-win64。
+
+### CLI 与遮挡专项
+
+- `zsnap-cli --list-windows` 正常列出 Chrome / 终端 / 任务栏等可见顶层窗口，含 `hwnd / pid / rect（DWM 扩展可见框）/ min / cloak / class / title`。
+- Chrome（Electron）窗口 `--capture-window` 走 `backend=WGC`，PNG 1556×914 内容正常；任务栏窗口走 `backend=PrintWindow`，PNG 1920×48。
+- 遮挡测试：WinForms 洋红目标窗（120,120 560×380）上方覆盖 TopMost 黄绿遮挡窗（100,100 620×440）；`--capture-window <target>` 输出 `backend=WGC / diag=WGC ok / size=546x373`，PNG 中心像素 `R=255,G=0,B=255`（洋红），证明被遮挡仍抓到目标自身画面。
+
+### GUI 点选整窗端到端
+
+- 干净演示桌面（深色渐变背景 + 洋红目标窗 760×460 + TopMost 绿色遮挡窗 340×230）下：热键唤起全屏悬浮层，鼠标移至目标窗内 (660,360)，悬浮层暗化其余区域并亮显目标窗，顶部胶囊显示标题与 `746 × 453` 尺寸，底部提示「移动鼠标高亮窗口，单击截整窗 · 拖动框选区域 · 右键 / Esc 取消 · Enter 全屏复制」。
+- 单击：顶部出现绿色提示「已捕获窗口：ZSnap Window Pick Target · 746 × 453 · WGC」；原遮挡窗区域已还原为目标窗自身渐变与文字，整窗成为选区并显示完整标注工具条（全屏覆盖层，小窗口工具条不裁切）。
+- 按 `Enter`：悬浮层关闭并写入剪贴板，剪贴板图像 746×453；采样中心像素 `R=175,G=50,B=200`（目标窗洋红），确认绿色遮挡窗未进入结果。
+- 公开截图：`demos/screenshots/window_capture_hover.png`（悬停高亮）、`demos/screenshots/window_capture_after.png`（单击捕获后遮挡内容还原 + 完整工具条）。
+
+### 边界与说明
+
+- 最小化窗口 `SnapWindowAtPoint` 跳过，若直接传句柄捕获返回 `window is minimized; restore it before capturing`；DWM Cloaked/其他虚拟桌面窗口返回明确错误。
+- 多显示器坐标基于虚拟桌面原点 + Per-Monitor DPI 感知；本机为单屏 1920×1080，多屏/混合 DPI 仅按坐标逻辑验证，未在本轮接第二块物理屏实测。
+- Win7 等旧系统无 WGC 时自动回退 PrintWindow / BitBlt，无法保证所有硬件合成窗口被遮挡时完整。
