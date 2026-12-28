@@ -2,6 +2,20 @@
 
 本项目遵循语义化版本；版本号与 `src/Z.Snap.Types.pas` 的 `C_ZSnap_VERSION` 保持一致。
 
+## v2.4.0（2026-12-28）统一 Z-Studio 2.15 Flux Workbench UI 体系：亮 / 暗双主题
+
+### 新增 / 变更
+
+- **整窗 UI 重设计（对齐 Z 系 Tools 统一 UI 步调）**：
+  - 主窗升级为 1220×780 Flux Workbench 主壳：76px 图标导航轨（历史 / 设置 / MCP / 关于 + 底部截图主操作瓦片）、64px 顶部命令栏（38px 品牌瓦片、能力 ticker、MCP 状态胶囊、主题切换 / 最小化 / 关闭）、28px 状态栏（热键状态 / 当前主题 / MCP 端口与版本）。
+  - 历史页由三列卡片网格改为**主从工作区**：左侧 372px 列表卡按 62px 行高排列（80×44 缩略图、尺寸标题、时间 / 体积、MCP 徽标、懒加载与滚动），右侧 708px Hero 详情卡显示原图 fit 预览、4 列 Inspector（格式 / 尺寸 / 体积 / 创建时间）与 66px 图标动作栏（编辑 / 复制 / 固定 / 另存为 / 位置 / 删除，6 个等宽 40px 按钮）。
+  - 设置页、MCP 页、关于页同步迁移到新视觉令牌与更大的排版层级；关于页特性列表改为左对齐；MCP JSON 代码块行距与卡片高度调整，避免大字号挤压。
+- **仅保留亮色 / 暗色两套主题**：移除「跟随系统」第三态与旧皮肤概念；`TSnapThemeOpt` 收敛为 `(tmLight, tmDark)`，默认亮色；`settings.ini` 的旧 `ThemeOpt=system` 在读取时自动迁为 `light`，写回仅输出 `light|dark`。设置页仅保留「亮色 / 暗色」两个等宽分段按钮并标注不设皮肤。
+- **视觉令牌对齐 2.15 Flux Workbench**：深色午夜蓝 `#0B1120 / #111A2E / #17233C` + 强调 `#818CF8`；浅色雾白 `#F3F6FC` + 白卡 + 靛蓝 `#4F46E5` + 青绿 `#0F9D7A`；圆角 14/12/10px、描边 1px、无重投影。
+- **字体体系对齐最新基线**：主窗字号整体上调（页/Hero 标题 22px、区块 14px、正文 / 按钮 13–13.5px、说明 11.5–12.5px）；`TGDITextRenderer` 改用 `CLEARTYPE_NATURAL_QUALITY` 自然抗锯齿并将 RGB 子像素覆盖平均折叠为 alpha，保持平面色字形无彩边；主窗 `.lfm` 补齐 `Font.Quality = fqCleartypeNatural`、`Microsoft YaHei UI`、`Font.Height = -13`。
+- **版本**：`C_ZSnap_VERSION` 升至 `2.4.0`；公开截图（主窗 4 页 × 亮/暗等 10 张）全部按 1220×780 新 UI 重新截取并校验。
+- **工程文件**：控制台伴生工程文件统一命名为 `zsnap_cli.lpi/.lpr`（与 `program zsnap_cli` 一致，输出仍为 `zsnap-cli.exe`），便于 UI/DPI 门禁按同名 GUI 工程配对审计；`pmmake.pms`、`scripts/build_release.ps1` 与 README 同步。
+
 ## v2.3.0（2026-12-28）整窗截图：悬停高亮窗口、单击截取被遮挡窗口
 
 ### 新增

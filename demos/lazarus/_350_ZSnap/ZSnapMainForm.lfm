@@ -1,14 +1,20 @@
 object ZSnapMainForm: TZSnapMainForm
   Left = 0
   Top = 0
-  Width = 1180
-  Height = 760
+  Width = 1220
+  Height = 780
   BorderStyle = bsNone
   Caption = 'Z-Snap 截图'
-  ClientHeight = 760
-  ClientWidth = 1180
+  ClientHeight = 780
+  ClientWidth = 1220
   Color = clBlack
   DoubleBuffered = True
+  Font.Charset = DEFAULT_CHARSET
+  Font.Color = clWindowText
+  Font.Height = -13
+  Font.Quality = fqCleartypeNatural
+  Font.Name = 'Microsoft YaHei UI'
+  Font.Style = []
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   OnDestroy = FormDestroy
@@ -17,8 +23,8 @@ object ZSnapMainForm: TZSnapMainForm
   object Surface: TImage
     Left = 0
     Top = 0
-    Width = 1180
-    Height = 760
+    Width = 1220
+    Height = 780
     Align = alClient
     OnDblClick = SurfaceDblClick
     OnMouseDown = SurfaceMouseDown

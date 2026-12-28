@@ -8,7 +8,7 @@
 pmmake pmmake.pms --build --mode=Release
 ```
 
-或直接用 Lazarus 构建 `demos\lazarus\_350_ZSnap\ZSnap.lpi` 与 `zsnap-cli.lpi`。
+或直接用 Lazarus 构建 `demos\lazarus\_350_ZSnap\ZSnap.lpi` 与 `zsnap_cli.lpi`。
 
 ## 2. 便携包（无需安装工具）
 

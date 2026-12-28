@@ -4,7 +4,7 @@
 
 - 仓库主页：<https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - 许可协议：GPL-3.0-or-later（Copyright (C) 2026 老张 / PassByYou888）
-- 当前版本：v2.3.0（Windows 10 / 11 x64）
+- 当前版本：v2.4.0（Windows 10 / 11 x64）
 
 ![Z-Snap 主界面（深色）](demos/screenshots/main_history_selected_dark.png)
 
@@ -28,7 +28,7 @@
   - 整窗截图（QQ / OBS 式点选窗口）：热键唤起悬浮层后不拖拽，移动鼠标即高亮光标下的顶层窗口并显示标题与尺寸胶囊；单击直接截取整个窗口，即使被其他窗口遮挡也能还原完整内容（Windows 10 2004+ 优先 WGC，旧系统回退 PrintWindow，再回退 BitBlt）；截取后自动进入标注工具条，复制 / 保存 / 动图 / 视频 / 双编辑器流程不变；支持多显示器与混合 DPI。`zsnap-cli --list-windows` 与 `--capture-window <hwnd>` 提供脚本入口。
 - GIF 编解码为内置纯 Pascal 实现（`Z.GIF.*` 5 个单元，LZW 编码 / 解码），流式逐帧编码，不依赖任何外部 GIF 库或命令行工具。
   - 截图历史本地落盘，卡片式缩略图浏览，可回看、复制、固定、另存、定位文件与删除；默认保留 120 条，不上传任何云端。
-  - 深色 / 浅色 / 跟随系统三态主题，界面文案全程中文。
+  - 统一 Z-Studio 2.15 Flux Workbench 界面：76px 图标导航轨、64px 顶部命令栏、62px 历史列表行、Hero 详情卡（大图预览 + 4 列 Inspector + 66px 等宽动作栏）与 28px 状态栏；仅提供亮色与暗色两套主题（不设皮肤），采用 Microsoft YaHei UI + ClearType Natural 自然抗锯齿字体体系，界面文案全程中文。
   - 单实例互斥：再次启动 `ZSnap.exe` 会直接唤醒已有主窗口并置前，不再产生多个托盘图标或热键冲突；`--capture` / `--stdio` / `--version` 等命令行模式不受影响。
 - **AI 原生**：内置 MCP 服务（JSON-RPC 2.0，Streamable HTTP 与 stdio 双通道），AI 客户端可直接调用 6 个截图工具，或唤起交互式框选让用户亲手选区域。
 
@@ -100,7 +100,7 @@
 
 ### 直接运行（推荐）
 
-1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-2.3.0-win64-portable.zip`，或下载 `ZSnap-Setup-2.3.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
+1. 从 [GitHub Releases](https://github.com/PassByYou888/Z-Snap/releases) 或 [Gitee Releases](https://gitee.com/passbyyou888/Z-Snap/releases) 下载 `ZSnap-2.4.0-win64-portable.zip`，或下载 `ZSnap-Setup-2.4.0.exe` 安装包（由 `installer/zsnap.iss` 编译，安装包亦在 Release 附件中）。
 2. 解压后双击 `ZSnap.exe`（与 `zsnap-cli.exe`、`zsnap.ico` 放在同一目录）。
 3. 按 `Alt + A`（若被占用会自动切换到可用预设，主界面左下角会显示当前生效热键）开始截图。
 
@@ -115,7 +115,7 @@ pmmake pmmake.pms --build --mode=Release
 # 方式 B：直接 lazbuild 工程文件
 cd demos\lazarus\_350_ZSnap
 lazbuild ZSnap.lpi       # 输出 demos\lazarus\Binary\ZSnap.exe（GUI）
-lazbuild zsnap-cli.lpi   # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台伴生）
+lazbuild zsnap_cli.lpi   # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台伴生）
 ```
 
 源码目录即自包含依赖闭包：`src/`（306 个单元，含 8 个 `Z.Snap.*` 业务单元、5 个 `Z.GIF.*` 纯 Pascal GIF 单元与 Z 系运行时）与 `dep/`（163 个依赖单元），无需额外拉取任何包。构建产物目录 `demos/lazarus/Binary/` 与中间目录 `demos/lazarus/Temp/` 已加入 `.gitignore`。
@@ -138,8 +138,8 @@ lazbuild zsnap-cli.lpi   # 输出 demos\lazarus\Binary\zsnap-cli.exe（控制台
 
 ## 功能清单
 
-- **主工作台（截图历史）**：三列卡片网格、懒加载缩略图、滚轮滚动；选中卡片后底部操作条可编辑（PaintFE）/ 复制 / 固定 / 另存为 / 打开位置 / 删除；顶部可清空历史；空态给出引导。
-- **设置**：全局热键 4 预设；保存目录与一键打开；默认格式 PNG / JPEG / WebP（JPEG 质量 92）；自动保存开关；自动复制开关；主题 跟随系统 / 浅色 / 深色；历史保留数 20–500 步进；数据目录一键打开；动图录制 8 / 12 / 15 / 20 fps、64 / 128 / 256 色、捕获引擎 自动 / DXGI 桌面复制 / GDI 兼容；视频录制编码 / 封装 / 帧率 / 码率 / 系统声音 / 最长时长；PaintFE 外部编辑器路径与自动探测。所有设置即时生效并写入 `%APPDATA%\Z-Snap\settings.ini`。
+- **主工作台（截图历史）**：Flux Workbench 主从布局——左侧 62px 行高记录列表（懒加载缩略图、滚轮滚动、MCP 徽标），右侧 Hero 详情卡（原图预览、格式 / 尺寸 / 体积 / 创建时间四列 Inspector，以及编辑（PaintFE）/ 复制 / 固定 / 另存为 / 打开位置 / 删除六个等宽动作按钮）；顶部可清空历史与立即截图；空态给出引导。
+- **设置**：全局热键 4 预设；保存目录与一键打开；默认格式 PNG / JPEG / WebP（JPEG 质量 92）；自动保存开关；自动复制开关；界面主题仅亮色 / 暗色两套（不设跟随系统、不设皮肤，默认亮色）；历史保留数 20–500 步进；数据目录一键打开；动图录制 8 / 12 / 15 / 20 fps、64 / 128 / 256 色、捕获引擎 自动 / DXGI 桌面复制 / GDI 兼容；视频录制编码 / 封装 / 帧率 / 码率 / 系统声音 / 最长时长；PaintFE 外部编辑器路径与自动探测。所有设置即时生效并写入 `%APPDATA%\Z-Snap\settings.ini`。
 - **MCP 服务**：服务状态与启停；6 个工具的中文说明；一键复制 HTTP 与 stdio 两种客户端配置 JSON。
 - **关于**：版本、技术栈芯片、五条核心特性、GitHub / Gitee 开源仓库入口、GPL-3.0-or-later 声明。
 - **记录与隐私**：历史图片仅保存在本机 `%APPDATA%\Z-Snap\history\`；截图数据不上传任何服务器；MCP 默认只监听 `127.0.0.1:19893`。
@@ -206,7 +206,7 @@ Z-Snap/
 ├─ src/                      Z.Snap.* 业务单元 + 自包含 Z 系运行时（300 个单元）
 ├─ dep/                      依赖闭包（163 个单元）
 ├─ demos/lazarus/
-│  ├─ _350_ZSnap/            工程源：ZSnap.lpi/.lpr、zsnap-cli.lpi/.lpr、四个 .lfm/.pas 窗体
+│  ├─ _350_ZSnap/            工程源：ZSnap.lpi/.lpr、zsnap_cli.lpi/.lpr、四个 .lfm/.pas 窗体
 │  ├─ Binary/                构建产物（不入库）
 │  ├─ Temp/                  中间文件（不入库）
 │  └─ screenshots → ../screenshots 的同源图库位于 demos/screenshots/

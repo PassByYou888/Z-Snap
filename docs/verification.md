@@ -183,3 +183,29 @@
 - 最小化窗口 `SnapWindowAtPoint` 跳过，若直接传句柄捕获返回 `window is minimized; restore it before capturing`；DWM Cloaked/其他虚拟桌面窗口返回明确错误。
 - 多显示器坐标基于虚拟桌面原点 + Per-Monitor DPI 感知；本机为单屏 1920×1080，多屏/混合 DPI 仅按坐标逻辑验证，未在本轮接第二块物理屏实测。
 - Win7 等旧系统无 WGC 时自动回退 PrintWindow / BitBlt，无法保证所有硬件合成窗口被遮挡时完整。
+## 14. 2.4.0 UI 重设计验证（Flux Workbench / 亮暗双主题 / ClearType Natural）
+
+### 构建
+
+- `lazbuild ZSnap.lpi --build-mode=Release` 与 `lazbuild zsnap-cli.lpi --build-mode=Release` 通过（FPC 3.2.2 x86_64-win64），产出 2.4.0 版 `ZSnap.exe` / `zsnap-cli.exe`。
+- 环境：Windows 11 x64，1920×1080 单屏；主窗客户区 1220×780。
+
+### 字体与主题
+
+- `TGDITextRenderer` 改用 `lfQuality = 6`（CLEARTYPE_NATURAL_QUALITY）并将子像素覆盖 `(R+G+B) div 3` 折叠为单通道 alpha：亮 / 暗两套主题下中英文体均明显更饱满清晰，平面色字形无彩边。
+- `TSnapThemeOpt` 收敛为 `(tmLight, tmDark)`，默认 `tmLight`；旧 `settings.ini` 中 `ThemeOpt=system` 读取迁移为 `light`，保存仅写 `light|dark`。设置页「界面主题」仅显示「亮色 / 暗色」两个 96px 等宽分段按钮及“只提供亮色与暗色两套主题，不设皮肤”说明。
+- 顶部主题按钮与设置页按钮均实测可即时切换并持久化；切换后主窗 4 个页面配色统一更新为 Flux Workbench 令牌（深色午夜蓝 `#0B1120 / #111A2E / #17233C` + `#818CF8`，浅色雾白 `#F3F6FC` + `#4F46E5`）。
+
+### 界面走查（PrintWindow 单窗口客户区，无桌面 / 鼠标 / 其它应用内容）
+
+- 历史页（亮 / 暗）：76px 导航轨 4 项 + 底部截图主按钮；372px 列表卡 + 708px Hero 详情卡；未选中时右卡为引导占位；选中首条后显示原图预览、4 列 Inspector 与 6 个等宽 40px 动作按钮（编辑 / 复制 / 固定 / 另存为 / 位置 / 删除），无截断错位。
+- 设置页（亮 / 暗）：坐标随 64px 顶栏与 28px 状态栏下移；字号 12–14px；滚轮可滚动到底部，捕获引擎 / 视频录制 / PaintFE / Z-Shotcut-LF 卡片与按钮完整可见；双主题分段按钮文案清晰。
+- MCP 页（亮 / 暗）：状态卡、6 个工具清单、JSON 代码块行距与按钮正常，无溢出。
+- 关于页（亮 / 暗）：品牌卡、版本 v2.4.0 胶囊、技术栈 chips、5 条左对齐特性、GitHub / Gitee 仓库卡完整可见。
+- Toast（42px 高圆角胶囊、13px 字号）位于状态栏上方；导航选中态（AccentSoft 底 + 3px 左侧强调条）、列表选中态（AccentSoft 底 + 2px 强调描边 + 左侧条）在两主题下对比清晰。
+
+### 公开截图（10 张，均 1220×780）
+
+- 亮色：`main_history_light.png`、`main_history_selected_light.png`、`page_settings_light.png`、`page_mcp_light.png`、`page_about_light.png`
+- 暗色：`main_history_dark.png`、`main_history_selected_dark.png`、`page_settings_dark.png`、`page_mcp_dark.png`、`page_about_dark.png`
+- 全部截图通过 `EnumWindows` 定位 `Z-Snap 截图` 主窗并用 `PrintWindow(h, hdc, 2)` 截取单窗口客户区，满足 P0 隐私要求。旧 2.3.0 的 `window_capture_*.png` 与 `overlay_*.png` 等流程截图保留。

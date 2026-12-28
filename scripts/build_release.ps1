@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -SkipBuild
 param(
   [switch]$SkipBuild,
-  [string]$Version = '2.3.0',
+  [string]$Version = '2.4.0',
   [string]$Lazbuild = $env:ZSNAP_LAZBUILD
 )
 
@@ -25,7 +25,7 @@ if (-not $SkipBuild) {
   Start-Sleep -Milliseconds 500
   Push-Location $proj
   try {
-    foreach ($lpi in @('ZSnap.lpi', 'zsnap-cli.lpi')) {
+    foreach ($lpi in @('ZSnap.lpi', 'zsnap_cli.lpi')) {
       Write-Host "[build] lazbuild $lpi"
       & $Lazbuild $lpi | Out-Null
       if ($LASTEXITCODE -ne 0) { throw "lazbuild failed: $lpi" }
@@ -72,7 +72,7 @@ if (Test-Path -LiteralPath (Join-Path $repo 'demos\screenshots')) {
 }
 
 $quick = @'
-Z-Snap 截图 便携版 2.3.0（Windows 10 / 11 x64）
+Z-Snap 截图 便携版 2.4.0（Windows 10 / 11 x64；Z-Studio 2.15 Flux Workbench 统一界面，亮 / 暗双主题）
 
 1. 双击 ZSnap.exe 启动，常驻托盘；首次运行默认热键为 Alt + A（若被占用会自动切换为可用预设）。
 2. 按热键冻结全屏 → 拖拽框选 → 用悬浮工具栏标注 → Enter 复制 / Ctrl+S 另存 / Ctrl+Shift+Enter 固定贴图。
@@ -101,3 +101,4 @@ if (Test-Path -LiteralPath $setup) {
 Set-Content -LiteralPath (Join-Path $rel 'SHA256SUMS.txt') -Value $sums -Encoding ASCII
 Write-Host "[release] $zip"
 $sums | ForEach-Object { Write-Host "[sha256] $_" }
+

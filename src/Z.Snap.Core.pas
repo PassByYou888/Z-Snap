@@ -264,9 +264,8 @@ begin
           if K = 'ShotcutExe' then Result.ShotcutExe := V;
           if K = 'ThemeOpt' then
             begin
-              if V = 'light' then Result.ThemeOpt := tmLight
-              else if V = 'dark' then Result.ThemeOpt := tmDark
-              else Result.ThemeOpt := tmSystem;
+              if V = 'dark' then Result.ThemeOpt := tmDark
+              else Result.ThemeOpt := tmLight;
             end;
         end;
     except
@@ -313,10 +312,9 @@ begin
     L.Add('PaintFEExe=' + S.PaintFEExe);
     L.Add('ShotcutExe=' + S.ShotcutExe);
     case S.ThemeOpt of
-      tmLight: L.Add('ThemeOpt=light');
       tmDark: L.Add('ThemeOpt=dark');
     else
-      L.Add('ThemeOpt=system');
+      L.Add('ThemeOpt=light');
     end;
     L.SaveToFile(SnapSettingsPath);
   finally

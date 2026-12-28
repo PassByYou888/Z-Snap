@@ -15,9 +15,11 @@ unit Z.Snap.GDIText;
        label is one pixel wider on GL.
 
   This unit hands the layer a real Windows text rasteriser instead: GDI with
-  ClearType off (grayscale AA), the system UI font with full fallback, one
-  raster per unique (string, size, colour), pasted as a picture.  Both backends
-  then paste identical pixels, and Chinese works because the font has it.
+  ClearType natural smoothing (subpixel RGB coverage folded into one luminance
+  alpha, so the flat-colour atlas stays fringe-free), the system UI font with
+  full fallback, one raster per unique (string, size, colour), pasted as a
+  picture.  Both backends then paste identical pixels, and Chinese works
+  because the font has it.
 
   Contract (see IUITextRenderer in Z.DrawEngine.UI.Types)
   ------------------------------------------------------
@@ -358,7 +360,7 @@ begin
   lf.lfWeight := FW_NORMAL;
   lf.lfCharSet := DEFAULT_CHARSET;
   lf.lfOutPrecision := OUT_TT_PRECIS;
-  lf.lfQuality := ANTIALIASED_QUALITY;
+  lf.lfQuality := 6; // CLEARTYPE_NATURAL_QUALITY (latest Windows UI baseline)
   lf.lfPitchAndFamily := DEFAULT_PITCH or FF_DONTCARE;
   lstrcpynW(lf.lfFaceName, PWideChar(WideString(FFontName)), LF_FACESIZE);
   f := CreateFontIndirectW(lf);
@@ -585,7 +587,7 @@ begin
         row := PRGBQuad(PByte(bits) + PtrUInt(y * sh.W * 4));
         for x := 0 to sh.W - 1 do
           begin
-            cov := row[x].rgbRed;
+            cov := (row[x].rgbRed + row[x].rgbGreen + row[x].rgbBlue) div 3;
             if cov = 0 then
                 Continue;
             { Flat colour, coverage in alpha: the engine's picture path expects

@@ -1,6 +1,6 @@
 {
   "project": "Z-Snap",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "release_date": "2026-12-28",
   "license": "GPL-3.0-or-later",
   "author": "老张 (PassByYou888)",
@@ -13,25 +13,25 @@
   "binaries": [
     {
       "file": "ZSnap.exe",
-      "bytes": 15187968,
-      "sha256": "fbbcd6018a8bbe22ecce8124f0148376be503cc9c6431173b849ea9fece91b91"
+      "bytes": 15185920,
+      "sha256": "9dfb40ef0ca342a7c7af73294c085632177dc0ba2c2f1fe6ccd41d25ca2f2789"
     },
     {
       "file": "zsnap-cli.exe",
       "bytes": 12413440,
-      "sha256": "03c87fed623e5fffe387bb513b4990bbf5d70c4f9319457a3272b0e29e4f253a"
+      "sha256": "86daddf5be865c5af5481ce5ebaa619a40c175ffa74b597f0be5264268384dd4"
     }
   ],
   "release": [
     {
-      "bytes": 45242951,
-      "file": "ZSnap-2.3.0-win64-portable.zip",
-      "sha256": "f978fa9c23abf1353d57aab8714b92c76af212935cfeeba57da895165ef931e1"
+      "bytes": 45342635,
+      "file": "ZSnap-2.4.0-win64-portable.zip",
+      "sha256": "e1861b2cd22d9aa684ab766ecf2c467cb9fe86230ba18309c8eff74b2bf1453c"
     },
     {
-      "bytes": 37929239,
-      "file": "ZSnap-Setup-2.3.0.exe",
-      "sha256": "d88fd2a6b62eda453175bc4f14b123e8e7b33a53cf60ded36bd90af273f88c0a"
+      "bytes": 37929332,
+      "file": "ZSnap-Setup-2.4.0.exe",
+      "sha256": "d62f6da39c7c1c6ff9353c0c240aec11b9c15f3c77ae7d079f59d46f7b734f07"
     }
   ],
   "mcp": {
@@ -57,31 +57,31 @@
     },
     {
       "file": "main_history_dark.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 41941,
-      "sha256": "28790bd630d06e7d0a458fc5927a0b94c6ec9d4295cf1f03464f0d5fb7c4e3b2"
+      "width": 1220,
+      "height": 780,
+      "bytes": 48907,
+      "sha256": "cd5055ba4baab350bbac4b5ac266a5accedb9775fd4b38380addaa0f9e90d8ee"
     },
     {
       "file": "main_history_light.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 42582,
-      "sha256": "6a7933dc1db73faeaeffa27cfe8cb01835e5ee89884fe27ac0e77a03475195a3"
+      "width": 1220,
+      "height": 780,
+      "bytes": 49279,
+      "sha256": "6a6abf2a0019527aab906ea452c91a6ce1561ebf9f40f2e51268d41189b34ea8"
     },
     {
       "file": "main_history_selected_dark.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 44690,
-      "sha256": "c382a46ed2d6da76becc7031234c20ee61a118f37272edd5a798aaf441957ca4"
+      "width": 1220,
+      "height": 780,
+      "bytes": 109586,
+      "sha256": "f15f8facd19cd969fd00bc9da929ce80e195502f23b972330d8c56cb7e98d4ff"
     },
     {
       "file": "main_history_selected_light.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 45173,
-      "sha256": "f5302574dcee605ab83f4268daa87a041e6acbbe7b6c10cea3239b02d5eb53c3"
+      "width": 1220,
+      "height": 780,
+      "bytes": 109021,
+      "sha256": "6a3950814710bedb00fe98057db0f2b738f7c5e24020626ed58630a06a200bf9"
     },
     {
       "file": "overlay_annotated.png",
@@ -113,45 +113,45 @@
     },
     {
       "file": "page_about_dark.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 56951,
-      "sha256": "391e032b6b2d359a51e68beffc6d7323a60cb6ed2a42496aee3c6fe4db6b4827"
+      "width": 1220,
+      "height": 780,
+      "bytes": 60278,
+      "sha256": "799c3fa540514e0ee40f67e86abaa163bd0264913c861ad945ecefb874093370"
     },
     {
       "file": "page_about_light.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 57118,
-      "sha256": "4d50d74b950dee3b8b67eaef8bd03eaadd6dac156117fa7a9436cfdb0081cceb"
+      "width": 1220,
+      "height": 780,
+      "bytes": 60500,
+      "sha256": "9ebdfdae73784cc4f94b0ad0e8febcc80b9ef33aa057f9d252b55618f08835ee"
     },
     {
       "file": "page_mcp_dark.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 54982,
-      "sha256": "d3c12c09e611dd83db68486d7dac90f611b2d79506298ade98392549a935140a"
+      "width": 1220,
+      "height": 780,
+      "bytes": 56298,
+      "sha256": "d05aef859ce03723f89beb73ab201c55453fa980296deca2fe196328c549045d"
     },
     {
       "file": "page_mcp_light.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 55548,
-      "sha256": "e49bd10db127e366f2aba16a6926b464df03b19865446439159a713392bceff5"
+      "width": 1220,
+      "height": 780,
+      "bytes": 56592,
+      "sha256": "735383d072504bdee6225a28d4d4dd9c3fa9cdb2260db6cf7e2aa36edc80d126"
     },
     {
       "file": "page_settings_dark.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 53989,
-      "sha256": "97ede53e0e9ffd57d6ca210fda4d48befe05703497c293ec76b1cab69d9e4468"
+      "width": 1220,
+      "height": 780,
+      "bytes": 65762,
+      "sha256": "97c6adb130880ee53ed0a6a0c7f861683abcbd4ce615e957b23662d9aac0cdcf"
     },
     {
       "file": "page_settings_light.png",
-      "width": 1180,
-      "height": 760,
-      "bytes": 54393,
-      "sha256": "62e780653fd074f773c1bbda98c5865b40fb68de07caeb92dfa6f07c5f864a83"
+      "width": 1220,
+      "height": 780,
+      "bytes": 65566,
+      "sha256": "a6be2dfeb88e908b1c179aeb6e0c768dda71153390cdcb98bb08f124cf7ab841"
     },
     {
       "file": "window_capture_hover.png",

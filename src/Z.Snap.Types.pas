@@ -16,7 +16,7 @@ uses
   Z.Core, Z.Geometry2D, Z.MemoryRaster;
 
 const
-  C_ZSnap_VERSION = '2.3.0';
+  C_ZSnap_VERSION = '2.4.0';
   C_ZSnap_APP = 'Z-Snap';
   C_ZSnap_MCP_SERVER = 'zsnap-mcp';
   C_ZSnap_MCP_PROTOCOL = '2025-06-18';
@@ -30,7 +30,7 @@ type
   TSnapToolKind = (stMove, stRect, stEllipse, stArrow, stPen, stMarker, stMosaic, stText, stLine);
   TSnapShapeKind = (skRect, skEllipse, skArrow, skPen, skMarker, skMosaic, skText, skLine);
   TSnapSaveFormat = (sfPNG, sfJPEG, sfWebP);
-  TSnapThemeOpt = (tmSystem, tmLight, tmDark);
+  TSnapThemeOpt = (tmLight, tmDark);
   TSnapGifBackend = (gbAuto, gbDXGI, gbGDI);
   TSnapVideoCodec = (vcH264, vcH265);
   TSnapVideoContainer = (vctMP4, vctMKV);
@@ -210,7 +210,7 @@ begin
   Result.JpegQuality := 92;
   Result.AutoSave := False;
   Result.AutoCopy := True;
-  Result.ThemeOpt := tmSystem;
+  Result.ThemeOpt := tmLight;
   Result.HistoryLimit := C_ZSnap_HISTORY_LIMIT_DEFAULT;
   Result.MCPPort := C_ZSnap_MCP_HTTP_PORT;
   Result.MCPToken := '';

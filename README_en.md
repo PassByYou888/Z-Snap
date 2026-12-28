@@ -4,7 +4,7 @@
 
 - Repositories: <https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - License: GPL-3.0-or-later (Copyright (C) 2026 老张 / PassByYou888)
-- Version: v2.3.0 (Windows 10 / 11 x64)
+- Version: v2.4.0 (Windows 10 / 11 x64)
 
 ![Z-Snap workbench (dark)](demos/screenshots/main_history_selected_dark.png)
 
@@ -17,8 +17,8 @@
 - **External PaintFE-LF editing with one-click return.** Click the purple **编辑** button in the toolbar or the Edit action on a history card to open the capture in Z-stack PaintFE-LF; press **完成并返回** (`Ctrl + Enter`) there and Z-Snap receives the exported image automatically (history item replaced, or a new edited capture added and copied / autosaved). Cancelling keeps the original untouched.
 - **External Z-Shotcut-LF video editing with one-click return.** The timeline editor's **高级编辑…** button hands the current video to the Z-stack video editor Z-Shotcut-LF for multi-track editing, filters, transitions, audio and precise cuts. Press **完成并导出并返回** (`Ctrl + Enter`) in Z-Shotcut-LF and Z-Snap reloads the exported video into its timeline; cancelling keeps the original. Configure `shotcut.exe` in Settings → 视频编辑器, via `ZSNAP_SHOTCUT_EXE`, or by placing the portable package next to `ZSnap.exe` (`Shotcut\` or `Z-Shotcut-LF-Portable\app\`). The host bridge uses LingoFuse; `LingoFuse64.dll`, `z_ipc_64.dll`, `mimalloc64.dll` and `mimalloc-redirect.dll` ship with Z-Snap.
 - **Complete output actions.** `Enter` copies (with history), `Ctrl + S` saves PNG / JPEG / WebP, `Ctrl + Shift + Enter` pins the capture on top as a floating window; double-click copies.
-- **Local history workbench.** Lazy thumbnail grid, card actions (PaintFE edit, copy, pin, save as, reveal in folder, delete), clear all, depth settings.
-- **Three-state theme.** System / Light / Dark, live-applied.
+- **Local history workbench.** Flux Workbench master-detail layout: 62px-row history list plus a Hero detail card with full preview, four-column Inspector and six equal-width actions (edit via PaintFE, copy, pin, save as, reveal in folder, delete); lazy thumbnails, clear all, depth settings.
+- **Light / Dark themes only.** Two themes in the unified Z-Studio 2.15 Flux Workbench style (76px icon rail, 64px command bar, 28px status bar, Microsoft YaHei UI with ClearType Natural rendering); no skins and no system-theme third state. Default is Light; live-applied and persisted.
 - **Single instance.** Launching `ZSnap.exe` again signals the running GUI to show or restore its window instead of creating another tray icon or a hotkey conflict; CLI modes (`--capture`, `--stdio`, `--version`) stay independent.
 - **MCP server.** JSON-RPC 2.0 (protocol `2025-06-18`) over HTTP `127.0.0.1:19893/mcp` and stdio via `zsnap-cli.exe --stdio`, exposing 6 tools.
 - **Video recording.** Click "Video" in the selection toolbar or press `Ctrl + Shift + G` to record the region to MP4 / MKV (H.264 or H.265, 10-30 fps, 2M-20M bitrate) with synchronized system audio via MiniAudio WASAPI loopback; the timeline editor opens after recording for trim, rotate, resize, bitrate/codec/container re-export.
@@ -54,7 +54,7 @@ Hover to highlight the top-level window under the cursor, click to capture the f
 
 ## Quick start
 
-1. Download `ZSnap-2.3.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.3.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
+1. Download `ZSnap-2.4.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.4.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
 2. Extract and run `ZSnap.exe` next to `zsnap-cli.exe` and `zsnap.ico`.
 3. Press `Alt + A` (or whichever preset is shown as active) and start capturing.
 
@@ -67,7 +67,7 @@ pmmake pmmake.pms --build --mode=Release
 # B: build the lpi files directly with lazbuild
 cd demos\lazarus\_350_ZSnap
 lazbuild ZSnap.lpi
-lazbuild zsnap-cli.lpi
+lazbuild zsnap_cli.lpi
 ```
 
 Outputs land in `demos\lazarus\Binary\`. Dependencies are vendored in `src/` (300 units) and `dep/` (163 units).
