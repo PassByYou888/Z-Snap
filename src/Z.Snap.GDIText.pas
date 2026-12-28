@@ -116,26 +116,27 @@ type
     type
       TFace = record
         Px: Integer;
+        Bold: Boolean;
         H: HFONT;
       end;
     var
-    FFaces: array of TFace;        { one GDI face per pixel size, linear scan }
+    FFaces: array of TFace;        { one GDI face per pixel size / weight }
     FBuilds, FHits, FMisses, FEvictions: Integer;
     FDC: HDC;
     FBitmap: HBITMAP;
     FOldBitmap: HGDIOBJ;
     procedure EnsureDC;
     procedure ResetDC;
-    function FontFor(Size: TDEFloat): HFONT;
-    procedure TextMetrics(const S: string; Size: TDEFloat;
+    function FontFor(Size: TDEFloat; Bold: Boolean): HFONT;
+    procedure TextMetrics(const S: string; Size: TDEFloat; Bold: Boolean;
       out W, InkH, InkTop: Integer);
     function Build(const Key, S: string; Size: TDEFloat; W, InkH, InkTop: Integer;
-      Color: TDEColor): TSheet;
+      Color: TDEColor; Bold: Boolean): TSheet;
     procedure DropSheet(Index: Integer);
     procedure Trim;
-    { Cached width/ink for (Size, S); fills the outs and returns False only when
-      the string cannot be measured at all. }
-    function MeasureCached(const S: string; Size: TDEFloat;
+    { Cached width/ink for (Size, Bold, S); fills the outs and returns False only
+      when the string cannot be measured at all. }
+    function MeasureCached(const S: string; Size: TDEFloat; Bold: Boolean;
       out W, InkH, InkTop: Integer): Boolean;
   public
     constructor Create(const AFontName: string = '');
@@ -146,6 +147,12 @@ type
       out W, InkH, InkTop: TDEFloat): Boolean;
     function Draw(D: TDrawEngine; const S: string; Size: TDEFloat;
       X, Y: TDEFloat; Color: TDEColor): Boolean;
+    { Weight-aware variants used by the Flux Workbench UI (semibold titles,
+      button labels) without breaking the IUITextRenderer contract. }
+    function MeasureEx(const S: string; Size: TDEFloat; Bold: Boolean;
+      out W: TDEFloat; out InkH: TDEFloat; out InkTop: TDEFloat): Boolean;
+    function DrawEx(D: TDrawEngine; const S: string; Size: TDEFloat;
+      X, Y: TDEFloat; Color: TDEColor; Bold: Boolean): Boolean;
 
     { Diagnostics: what the cache did, and how many faces are open. }
     property Builds: Integer read FBuilds;
@@ -343,7 +350,7 @@ begin
   FOldBitmap := 0;
 end;
 
-function TGDITextRenderer.FontFor(Size: TDEFloat): HFONT;
+function TGDITextRenderer.FontFor(Size: TDEFloat; Bold: Boolean): HFONT;
 var
   px, idx: Integer;
   lf: TLogFontW;
@@ -353,11 +360,14 @@ begin
   if px < 6 then
       px := 6;
   for idx := 0 to Length(FFaces) - 1 do
-      if FFaces[idx].Px = px then
+      if (FFaces[idx].Px = px) and (FFaces[idx].Bold = Bold) then
           Exit(FFaces[idx].H);
   FillChar(lf, SizeOf(lf), 0);
   lf.lfHeight := -px;                   { negative = character height }
-  lf.lfWeight := FW_NORMAL;
+  if Bold then
+      lf.lfWeight := FW_BOLD
+  else
+      lf.lfWeight := FW_NORMAL;
   lf.lfCharSet := DEFAULT_CHARSET;
   lf.lfOutPrecision := OUT_TT_PRECIS;
   lf.lfQuality := 6; // CLEARTYPE_NATURAL_QUALITY (latest Windows UI baseline)
@@ -367,11 +377,12 @@ begin
   { A handful of sizes at most, so a linear append is cheaper than any index. }
   SetLength(FFaces, Length(FFaces) + 1);
   FFaces[High(FFaces)].Px := px;
+  FFaces[High(FFaces)].Bold := Bold;
   FFaces[High(FFaces)].H := f;
   Result := f;
 end;
 
-procedure TGDITextRenderer.TextMetrics(const S: string; Size: TDEFloat;
+procedure TGDITextRenderer.TextMetrics(const S: string; Size: TDEFloat; Bold: Boolean;
   out W, InkH, InkTop: Integer);
 var
   f: HFONT;
@@ -391,7 +402,7 @@ begin
   if u = '' then
       Exit;
   EnsureDC;
-  f := FontFor(Size);
+  f := FontFor(Size, Bold);
   old := SelectObject(FDC, f);
   ok := GetTextExtentPoint32W(FDC, PWideChar(u), Length(u), sz) and
     GetTextMetricsW(FDC, @tm);
@@ -403,7 +414,7 @@ begin
       LogGDI('metrics-retry', S, Size, 'GDI said no, rebuilding the DC');
       SelectObject(FDC, old);
       ResetDC;
-      f := FontFor(Size);
+      f := FontFor(Size, Bold);
       old := SelectObject(FDC, f);
       ok := GetTextExtentPoint32W(FDC, PWideChar(u), Length(u), sz) and
         GetTextMetricsW(FDC, @tm);
@@ -456,7 +467,7 @@ begin
     end;
 end;
 
-function TGDITextRenderer.MeasureCached(const S: string; Size: TDEFloat;
+function TGDITextRenderer.MeasureCached(const S: string; Size: TDEFloat; Bold: Boolean;
   out W, InkH, InkTop: Integer): Boolean;
 var
   key: string;
@@ -468,7 +479,10 @@ begin
   InkTop := 0;
   if S = '' then
       Exit(False);
-  key := IntToStr(Round(Size)) + '|' + S;
+  if Bold then
+      key := IntToStr(Round(Size)) + 'B|' + S
+  else
+      key := IntToStr(Round(Size)) + 'R|' + S;
   if FMeasures.Find(key, o) then
     begin
       box := TMeasureBox(o);
@@ -478,7 +492,7 @@ begin
       Exit((W > 0) and (InkH > 0));
     end;
 
-  TextMetrics(S, Size, W, InkH, InkTop);
+  TextMetrics(S, Size, Bold, W, InkH, InkTop);
   if (W <= 0) or (InkH <= 0) then
       Exit(False);
 
@@ -507,7 +521,24 @@ begin
   W := 0;
   InkH := 0;
   InkTop := 0;
-  if not MeasureCached(S, Size, w0, h0, t0) then
+  if not MeasureCached(S, Size, False, w0, h0, t0) then
+      Exit;
+  Result := True;
+  W := w0;
+  InkH := h0;
+  InkTop := t0;
+end;
+
+function TGDITextRenderer.MeasureEx(const S: string; Size: TDEFloat; Bold: Boolean;
+  out W, InkH, InkTop: TDEFloat): Boolean;
+var
+  w0, h0, t0: Integer;
+begin
+  Result := False;
+  W := 0;
+  InkH := 0;
+  InkTop := 0;
+  if not MeasureCached(S, Size, Bold, w0, h0, t0) then
       Exit;
   Result := True;
   W := w0;
@@ -516,7 +547,7 @@ begin
 end;
 
 function TGDITextRenderer.Build(const Key, S: string; Size: TDEFloat;
-  W, InkH, InkTop: Integer; Color: TDEColor): TSheet;
+  W, InkH, InkTop: Integer; Color: TDEColor; Bold: Boolean): TSheet;
 var
   sh: TSheet;
   R: TMRaster;
@@ -569,7 +600,7 @@ begin
     SetBkMode(memDC, TRANSPARENT);
     SetTextColor(memDC, RGB(255, 255, 255));
 
-    f := FontFor(Size);
+    f := FontFor(Size, Bold);
     old := SelectObject(memDC, f);
     u := UTF8Decode(S);
     { Place the cell so that the first *painted* row lands on SHEET_PAD: the
@@ -658,6 +689,12 @@ end;
 
 function TGDITextRenderer.Draw(D: TDrawEngine; const S: string; Size: TDEFloat;
   X, Y: TDEFloat; Color: TDEColor): Boolean;
+begin
+  Result := DrawEx(D, S, Size, X, Y, Color, False);
+end;
+
+function TGDITextRenderer.DrawEx(D: TDrawEngine; const S: string; Size: TDEFloat;
+  X, Y: TDEFloat; Color: TDEColor; Bold: Boolean): Boolean;
 var
   w0, h0, t0, xi, yi: Integer;
   key: string;
@@ -668,7 +705,11 @@ begin
   Result := False;
   if (D = nil) or (S = '') then
       Exit;
-  key := IntToStr(Round(Size)) + '|' +
+  if Bold then
+      key := IntToStr(Round(Size)) + 'B|'
+  else
+      key := IntToStr(Round(Size)) + 'R|';
+  key := key +
     IntToStr(Round(Color[0] * 255)) + ',' + IntToStr(Round(Color[1] * 255)) + ',' +
     IntToStr(Round(Color[2] * 255)) + ',' + IntToStr(Round(Color[3] * 255)) + '|' + S;
 
@@ -686,9 +727,9 @@ begin
       Inc(FMisses);
       { The sheet needs the same three numbers the layout used: width, painted
         height and the ink offset inside the cell. }
-      if not MeasureCached(S, Size, w0, h0, t0) then
+      if not MeasureCached(S, Size, Bold, w0, h0, t0) then
           Exit;
-      sh := Build(key, S, Size, w0, h0, t0, Color);
+      sh := Build(key, S, Size, w0, h0, t0, Color, Bold);
       if sh = nil then
           Exit;
       sh.LastUse := FClock;

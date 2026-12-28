@@ -28,13 +28,19 @@ type
     Focus: TDEColor;
     Shadow: TDEColor;
     Mask: TDEColor;
+    { Flux Workbench 2.15 extended roles: tonal layers, brand gradient pair
+      and the tinted Hero surface used by the workbench cards. }
+    Surface2, RailBg, TopBar, HeroBg, HeroBorder: TDEColor;
+    Accent2, Violet, Glow, Hover, Pressed, Selection: TDEColor;
+    Info, InfoSoft: TDEColor;
   end;
 
   TZSIcon = (icNone, icCamera, icHistory, icSettings, icMCP, icAbout, icMoon, icSun,
     icClose, icMinus, icFolder, icCopy, icSave, icPin, icTrash, icUndo, icRedo,
     icSelect, icRect, icEllipse, icArrow, icPen, icMarker, icMosaic, icText,
     icPlus, icMinusSmall, icCheck, icChevronLeft, icChevronRight, icEye,
-    icSpark, icBrush, icClock, icGif, icVideo, icLine, icExternal);
+    icSpark, icBrush, icClock, icGif, icVideo, icLine, icExternal,
+    icKeyboard, icLink, icPalette);
 
 function ZSPalette(Dark: Boolean): TZSPalette;
 function ZHex(const HexRGB: string; A: Single = 1.0): TDEColor;
@@ -47,25 +53,35 @@ procedure ZBorder(D: TDrawEngine; X, Y, W, H: Double; const C: TDEColor;
 procedure ZFillRR(D: TDrawEngine; X, Y, W, H, R: Double; const C: TDEColor);
 procedure ZStrokeRR(D: TDrawEngine; X, Y, W, H, R: Double; const C: TDEColor;
   T: Double = 1.0);
+procedure ZFillGradH(D: TDrawEngine; X, Y, W, H: Double;
+  const C1, C2: TDEColor);
+procedure ZFillGradV(D: TDrawEngine; X, Y, W, H: Double;
+  const C1, C2: TDEColor);
+procedure ZFillRRGradH(D: TDrawEngine; X, Y, W, H, R: Double;
+  const C1, C2: TDEColor);
+procedure ZFillRRGradV(D: TDrawEngine; X, Y, W, H, R: Double;
+  const C1, C2: TDEColor);
 procedure ZCircleFill(D: TDrawEngine; CX, CY, R: Double; const C: TDEColor);
 procedure ZCircleStroke(D: TDrawEngine; CX, CY, R: Double; const C: TDEColor;
   T: Double = 1.5);
 procedure ZLine(D: TDrawEngine; X1, Y1, X2, Y2: Double; const C: TDEColor;
   W: Double = 1.5);
 
-function ZTextW(Txt: TGDITextRenderer; const S: string; Size: Double): Double;
-function ZTextH(Txt: TGDITextRenderer; const S: string; Size: Double): Double;
+function ZTextW(Txt: TGDITextRenderer; const S: string; Size: Double;
+  Bold: Boolean = False): Double;
+function ZTextH(Txt: TGDITextRenderer; const S: string; Size: Double;
+  Bold: Boolean = False): Double;
 procedure ZTextL(D: TDrawEngine; Txt: TGDITextRenderer; const S: string;
-  Size, X, Y: Double; const C: TDEColor);
+  Size, X, Y: Double; const C: TDEColor; Bold: Boolean = False);
 procedure ZTextC(D: TDrawEngine; Txt: TGDITextRenderer; const S: string;
-  Size, X, Y, W, H: Double; const C: TDEColor);
+  Size, X, Y, W, H: Double; const C: TDEColor; Bold: Boolean = False);
 procedure ZTextR(D: TDrawEngine; Txt: TGDITextRenderer; const S: string;
-  Size, X, Y, W, H: Double; const C: TDEColor);
+  Size, X, Y, W, H: Double; const C: TDEColor; Bold: Boolean = False);
 function ZHit(const R: TRectF; X, Y: Double): Boolean;
 function ZR(X, Y, W, H: Double): TRectF;
 
 procedure ZDrawIcon(D: TDrawEngine; Kind: TZSIcon; CX, CY, Size: Double;
-  const C: TDEColor; Weight: Double = 1.8);
+  const C: TDEColor; Weight: Double = 2.0);
 
 implementation
 
@@ -74,57 +90,85 @@ begin
   Result.Dark := Dark;
   if Dark then
     begin
-      { Z-Studio 2.15 Flux Workbench midnight palette. }
+      { Z-Studio 2.15 Flux Workbench midnight palette (single source of
+        semantic roles; components never hard-code hex values). }
       Result.Bg := ZHex('#0B1120');
       Result.Surface := ZHex('#111A2E');
-      Result.SurfaceAlt := ZHex('#0D1526');
-      Result.SurfaceHover := ZHex('#17233C');
-      Result.Border := ZHex('#22314F');
+      Result.SurfaceAlt := ZHex('#162238');
+      Result.SurfaceHover := ZHex('#17253F');
+      Result.Border := ZHex('#263650');
       Result.BorderStrong := ZHex('#3A4D78');
-      Result.Text := ZHex('#E8EEF9');
+      Result.Text := ZHex('#E8EFF9');
       Result.TextMuted := ZHex('#94A3B8');
       Result.TextFaint := ZHex('#64748B');
       Result.Accent := ZHex('#818CF8');
       Result.AccentHover := ZHex('#A5B4FC');
       Result.AccentInk := ZHex('#0B1120');
-      Result.AccentSoft := ZHex('#1E2A4A');
+      Result.AccentSoft := ZHex('#1E2A50');
       Result.AccentSoft2 := ZHex('#2A3A66');
-      Result.Danger := ZHex('#F87171');
-      Result.DangerSoft := ZHex('#3B1D24');
+      Result.Danger := ZHex('#FB7185');
+      Result.DangerSoft := ZHex('#3E1A27');
       Result.Success := ZHex('#34D399');
-      Result.SuccessSoft := ZHex('#12352C');
+      Result.SuccessSoft := ZHex('#113328');
       Result.Warning := ZHex('#FBBF24');
-      Result.WarningSoft := ZHex('#3B2F14');
+      Result.WarningSoft := ZHex('#3A2C12');
       Result.Focus := ZHex('#A5B4FC');
       Result.Shadow := ZHex('#000000', 0.45);
-      Result.Mask := ZHex('#050912', 0.62);
+      Result.Mask := ZHex('#02060F', 0.70);
+      Result.Surface2 := ZHex('#162238');
+      Result.RailBg := ZHex('#0B1324');
+      Result.TopBar := ZHex('#0E172A');
+      Result.HeroBg := ZHex('#13203A');
+      Result.HeroBorder := ZHex('#2A3D61');
+      Result.Accent2 := ZHex('#2DD4BF');
+      Result.Violet := ZHex('#C084FC');
+      Result.Glow := ZHex('#6366F1');
+      Result.Hover := ZHex('#17253F');
+      Result.Pressed := ZHex('#1F3150');
+      Result.Selection := ZHex('#1D2B54');
+      Result.Info := ZHex('#38BDF8');
+      Result.InfoSoft := ZHex('#102D42');
     end
   else
     begin
-      { Flux Workbench daylight palette: indigo accent + teal success. }
-      Result.Bg := ZHex('#F3F6FC');
+      { Flux Workbench daylight palette: indigo accent, teal secondary and
+        violet brand gradient over a cool paper-white workbench. }
+      Result.Bg := ZHex('#F3F5FB');
       Result.Surface := ZHex('#FFFFFF');
-      Result.SurfaceAlt := ZHex('#EEF2FA');
-      Result.SurfaceHover := ZHex('#E7EDF9');
-      Result.Border := ZHex('#DCE4F2');
-      Result.BorderStrong := ZHex('#B9C7E0');
-      Result.Text := ZHex('#111C33');
-      Result.TextMuted := ZHex('#5B6B85');
-      Result.TextFaint := ZHex('#93A1B8');
-      Result.Accent := ZHex('#4F46E5');
-      Result.AccentHover := ZHex('#4338CA');
+      Result.SurfaceAlt := ZHex('#EDF1F8');
+      Result.SurfaceHover := ZHex('#F3F6FC');
+      Result.Border := ZHex('#DCE3EF');
+      Result.BorderStrong := ZHex('#C5D0E2');
+      Result.Text := ZHex('#0F172A');
+      Result.TextMuted := ZHex('#64748B');
+      Result.TextFaint := ZHex('#94A3B8');
+      Result.Accent := ZHex('#4338CA');
+      Result.AccentHover := ZHex('#3730A3');
       Result.AccentInk := ZHex('#FFFFFF');
-      Result.AccentSoft := ZHex('#ECEBFF');
-      Result.AccentSoft2 := ZHex('#DDDCFE');
-      Result.Danger := ZHex('#DC4C4C');
-      Result.DangerSoft := ZHex('#FCE8E8');
-      Result.Success := ZHex('#0F9D7A');
-      Result.SuccessSoft := ZHex('#DDF5EF');
-      Result.Warning := ZHex('#B7791F');
-      Result.WarningSoft := ZHex('#FBF0D9');
-      Result.Focus := ZHex('#4F46E5');
-      Result.Shadow := ZHex('#1B2A41', 0.18);
-      Result.Mask := ZHex('#081120', 0.55);
+      Result.AccentSoft := ZHex('#EEF2FF');
+      Result.AccentSoft2 := ZHex('#E0E7FF');
+      Result.Danger := ZHex('#BE123C');
+      Result.DangerSoft := ZHex('#FFE4E9');
+      Result.Success := ZHex('#15803D');
+      Result.SuccessSoft := ZHex('#E7F7EE');
+      Result.Warning := ZHex('#B45309');
+      Result.WarningSoft := ZHex('#FEF3C7');
+      Result.Focus := ZHex('#4338CA');
+      Result.Shadow := ZHex('#0F172A', 0.16);
+      Result.Mask := ZHex('#0F172A', 0.45);
+      Result.Surface2 := ZHex('#F5F7FC');
+      Result.RailBg := ZHex('#FBFCFE');
+      Result.TopBar := ZHex('#FFFFFF');
+      Result.HeroBg := ZHex('#F7F9FF');
+      Result.HeroBorder := ZHex('#DDE4F5');
+      Result.Accent2 := ZHex('#0D9488');
+      Result.Violet := ZHex('#7C3AED');
+      Result.Glow := ZHex('#A5B4FC');
+      Result.Hover := ZHex('#F3F6FC');
+      Result.Pressed := ZHex('#E8EEF8');
+      Result.Selection := ZHex('#EEF2FF');
+      Result.Info := ZHex('#0369A1');
+      Result.InfoSoft := ZHex('#E0F2FE');
     end;
 end;
 
@@ -173,7 +217,8 @@ end;
 
 procedure ZFillRR(D: TDrawEngine; X, Y, W, H, R: Double; const C: TDEColor);
 var
-  RR: Double;
+  I, N: Integer;
+  RR, DY, Inset: Double;
 begin
   if (W <= 0) or (H <= 0) or (C[3] <= 0.001) then Exit;
   RR := R;
@@ -184,12 +229,139 @@ begin
       ZBox(D, X, Y, W, H, C);
       Exit;
     end;
-  ZBox(D, X + RR, Y, W - 2 * RR, H, C);
-  ZBox(D, X, Y + RR, W, H - 2 * RR, C);
-  D.FillEllipse(RectV2(X, Y, X + 2 * RR, Y + 2 * RR), C);
-  D.FillEllipse(RectV2(X + W - 2 * RR, Y, X + W, Y + 2 * RR), C);
-  D.FillEllipse(RectV2(X, Y + H - 2 * RR, X + 2 * RR, Y + H), C);
-  D.FillEllipse(RectV2(X + W - 2 * RR, Y + H - 2 * RR, X + W, Y + H), C);
+  // Scanline fill (same geometry as ZFillRRGradV) so the active DrawEngine
+  // clip rectangle is honored; FillEllipse ignores clip and leaks card
+  // corners outside scrolled/clipped regions.
+  N := Ceil(H);
+  for I := 0 to N - 1 do
+    begin
+      Inset := 0;
+      if I < RR then
+        begin
+          DY := RR - (I + 0.5);
+          Inset := RR - Sqrt(Max(0, RR * RR - DY * DY));
+        end
+      else if I >= N - RR then
+        begin
+          DY := RR - (N - (I + 0.5));
+          Inset := RR - Sqrt(Max(0, RR * RR - DY * DY));
+        end;
+      ZBox(D, X + Inset, Y + I, W - 2 * Inset, 1, C);
+    end;
+end;
+
+procedure ZFillGradH(D: TDrawEngine; X, Y, W, H: Double;
+  const C1, C2: TDEColor);
+var
+  I, N: Integer;
+  T: Double;
+begin
+  if (W <= 0) or (H <= 0) then Exit;
+  if (W < 2) or ((Abs(C1[0] - C2[0]) < 0.002) and (Abs(C1[1] - C2[1]) < 0.002) and
+     (Abs(C1[2] - C2[2]) < 0.002) and (Abs(C1[3] - C2[3]) < 0.002)) then
+    begin
+      ZBox(D, X, Y, W, H, C2);
+      Exit;
+    end;
+  N := Ceil(W);
+  for I := 0 to N - 1 do
+    begin
+      T := (I + 0.5) / N;
+      ZBox(D, X + I, Y, 1, H, ZColMix(C1, C2, T));
+    end;
+end;
+
+procedure ZFillGradV(D: TDrawEngine; X, Y, W, H: Double;
+  const C1, C2: TDEColor);
+var
+  I, N: Integer;
+  T: Double;
+begin
+  if (W <= 0) or (H <= 0) then Exit;
+  if (H < 2) or ((Abs(C1[0] - C2[0]) < 0.002) and (Abs(C1[1] - C2[1]) < 0.002) and
+     (Abs(C1[2] - C2[2]) < 0.002) and (Abs(C1[3] - C2[3]) < 0.002)) then
+    begin
+      ZBox(D, X, Y, W, H, C2);
+      Exit;
+    end;
+  N := Ceil(H);
+  for I := 0 to N - 1 do
+    begin
+      T := (I + 0.5) / N;
+      ZBox(D, X, Y + I, W, 1, ZColMix(C1, C2, T));
+    end;
+end;
+
+procedure ZFillRRGradH(D: TDrawEngine; X, Y, W, H, R: Double;
+  const C1, C2: TDEColor);
+var
+  I, N: Integer;
+  RR, T, DX, DY, Inset: Double;
+  C: TDEColor;
+begin
+  if (W <= 0) or (H <= 0) then Exit;
+  RR := R;
+  if RR > W * 0.5 then RR := W * 0.5;
+  if RR > H * 0.5 then RR := H * 0.5;
+  if RR <= 0.5 then
+    begin
+      ZFillGradH(D, X, Y, W, H, C1, C2);
+      Exit;
+    end;
+  N := Ceil(W);
+  for I := 0 to N - 1 do
+    begin
+      T := (I + 0.5) / N;
+      C := ZColMix(C1, C2, T);
+      Inset := 0;
+      if I < RR then
+        begin
+          DX := RR - (I + 0.5);
+          Inset := RR - Sqrt(Max(0, RR * RR - DX * DX));
+        end
+      else if I >= N - RR then
+        begin
+          DX := RR - (N - (I + 0.5));
+          Inset := RR - Sqrt(Max(0, RR * RR - DX * DX));
+        end;
+      ZBox(D, X + I, Y + Inset, 1, H - 2 * Inset, C);
+    end;
+end;
+
+procedure ZFillRRGradV(D: TDrawEngine; X, Y, W, H, R: Double;
+  const C1, C2: TDEColor);
+var
+  I, N: Integer;
+  RR, T, DX, DY, Inset: Double;
+  C: TDEColor;
+begin
+  if (W <= 0) or (H <= 0) then Exit;
+  RR := R;
+  if RR > W * 0.5 then RR := W * 0.5;
+  if RR > H * 0.5 then RR := H * 0.5;
+  if RR <= 0.5 then
+    begin
+      ZFillGradV(D, X, Y, W, H, C1, C2);
+      Exit;
+    end;
+  N := Ceil(H);
+  for I := 0 to N - 1 do
+    begin
+      T := (I + 0.5) / N;
+      C := ZColMix(C1, C2, T);
+      Inset := 0;
+      if I < RR then
+        begin
+          DY := RR - (I + 0.5);
+          Inset := RR - Sqrt(Max(0, RR * RR - DY * DY));
+        end
+      else if I >= N - RR then
+        begin
+          DY := RR - (N - (I + 0.5));
+          Inset := RR - Sqrt(Max(0, RR * RR - DY * DY));
+        end;
+      ZBox(D, X + Inset, Y + I, W - 2 * Inset, 1, C);
+    end;
 end;
 
 procedure ZStrokeRR(D: TDrawEngine; X, Y, W, H, R: Double; const C: TDEColor; T: Double);
@@ -264,54 +436,56 @@ begin
   D.DrawLine(vec2(X1, Y1), vec2(X2, Y2), C, Max(0.8, W));
 end;
 
-function ZTextW(Txt: TGDITextRenderer; const S: string; Size: Double): Double;
+function ZTextW(Txt: TGDITextRenderer; const S: string; Size: Double;
+  Bold: Boolean): Double;
 var
   W, H, T: TDEFloat;
 begin
   Result := 0;
   if (Txt = nil) or (S = '') then Exit;
-  if Txt.Measure(S, Size, W, H, T) then
+  if Txt.MeasureEx(S, Size, Bold, W, H, T) then
       Result := W;
 end;
 
-function ZTextH(Txt: TGDITextRenderer; const S: string; Size: Double): Double;
+function ZTextH(Txt: TGDITextRenderer; const S: string; Size: Double;
+  Bold: Boolean): Double;
 var
   W, H, T: TDEFloat;
 begin
   Result := Size * 1.35;
   if (Txt = nil) or (S = '') then Exit;
-  if Txt.Measure(S, Size, W, H, T) then
+  if Txt.MeasureEx(S, Size, Bold, W, H, T) then
       Result := H;
 end;
 
 procedure ZTextL(D: TDrawEngine; Txt: TGDITextRenderer; const S: string;
-  Size, X, Y: Double; const C: TDEColor);
+  Size, X, Y: Double; const C: TDEColor; Bold: Boolean);
 begin
   if (Txt = nil) or (S = '') then Exit;
-  Txt.Draw(D, S, Size, X, Y, C);
+  Txt.DrawEx(D, S, Size, X, Y, C, Bold);
 end;
 
 procedure ZTextC(D: TDrawEngine; Txt: TGDITextRenderer; const S: string;
-  Size, X, Y, W, H: Double; const C: TDEColor);
+  Size, X, Y, W, H: Double; const C: TDEColor; Bold: Boolean);
 var
   TW, TH, InkH, InkTop: TDEFloat;
 begin
   if (Txt = nil) or (S = '') then Exit;
-  if Txt.Measure(S, Size, TW, InkH, InkTop) then
+  if Txt.MeasureEx(S, Size, Bold, TW, InkH, InkTop) then
     begin
       TH := InkH;
-      Txt.Draw(D, S, Size, X + (W - TW) * 0.5, Y + (H - TH) * 0.5, C);
+      Txt.DrawEx(D, S, Size, X + (W - TW) * 0.5, Y + (H - TH) * 0.5, C, Bold);
     end;
 end;
 
 procedure ZTextR(D: TDrawEngine; Txt: TGDITextRenderer; const S: string;
-  Size, X, Y, W, H: Double; const C: TDEColor);
+  Size, X, Y, W, H: Double; const C: TDEColor; Bold: Boolean);
 var
   TW, InkH, InkTop: TDEFloat;
 begin
   if (Txt = nil) or (S = '') then Exit;
-  if Txt.Measure(S, Size, TW, InkH, InkTop) then
-      Txt.Draw(D, S, Size, X + W - TW, Y + (H - InkH) * 0.5, C);
+  if Txt.MeasureEx(S, Size, Bold, TW, InkH, InkTop) then
+      Txt.DrawEx(D, S, Size, X + W - TW, Y + (H - InkH) * 0.5, C, Bold);
 end;
 
 function ZHit(const R: TRectF; X, Y: Double): Boolean;
@@ -460,20 +634,22 @@ begin
     icMoon:
       begin
         SetLength(AP, 0);
-        AA := DegToRad(29.5);
-        while AA <= DegToRad(263.2) + 1e-9 do
+        // Outer circle C1=(11.5,12) r=8.2 from lower-right intersection to upper-left.
+        AA := DegToRad(21.6);
+        while AA <= DegToRad(261.0) + 1e-9 do
           begin
             SetLength(AP, Length(AP) + 2);
-            AP[High(AP) - 1] := 11 + Cos(AA) * 8.4;
-            AP[High(AP)] := 12 + Sin(AA) * 8.4;
+            AP[High(AP) - 1] := 11.5 + Cos(AA) * 8.2;
+            AP[High(AP)] := 12 + Sin(AA) * 8.2;
             AA := AA + DegToRad(6);
           end;
-        AA := DegToRad(65.9);
-        while AA <= DegToRad(226.8) + 1e-9 do
+        // Inner cut circle C2=(15.5,8.8) r=7.2 from upper-left back to lower-right.
+        AA := DegToRad(223.5);
+        while AA <= DegToRad(419.8) + 1e-9 do
           begin
             SetLength(AP, Length(AP) + 2);
-            AP[High(AP) - 1] := 15.2 + Cos(AA) * 7.6;
-            AP[High(AP)] := 9.2 + Sin(AA) * 7.6;
+            AP[High(AP) - 1] := 15.5 + Cos(AA) * 7.2;
+            AP[High(AP)] := 8.8 + Sin(AA) * 7.2;
             AA := AA + DegToRad(6);
           end;
         if Length(AP) >= 6 then FillPoly(AP);
@@ -639,6 +815,28 @@ begin
         Poly([11, 4.5, 4.5, 4.5, 4.5, 19.5, 19.5, 19.5, 19.5, 13], False);
         Ln(11.5, 12.5, 20, 4);
         Ln(14.4, 4, 20, 4); Ln(20, 4, 20, 9.6);
+      end;
+    icKeyboard:
+      begin
+        OBx(3, 6.5, 18, 12);
+        Ln(6, 10, 8, 10); Ln(10.5, 10, 12.5, 10); Ln(15, 10, 18, 10);
+        Ln(6, 13.5, 8, 13.5); Ln(10.5, 13.5, 14.5, 13.5); Ln(17, 13.5, 18.5, 13.5);
+        Ln(7, 16.2, 17, 16.2);
+      end;
+    icLink:
+      begin
+        Arc(8.5, 12, 4.0, 0.5 * Pi, 1.5 * Pi);
+        Ln(8.5, 8, 13.2, 8); Ln(8.5, 16, 13.2, 16);
+        Arc(15.5, 12, 4.0, -0.5 * Pi, 0.5 * Pi);
+        Ln(10.8, 8, 15.5, 8); Ln(10.8, 16, 15.5, 16);
+      end;
+    icPalette:
+      begin
+        OCX(12, 12, 8.4);
+        FillCir(8.2, 9.6, 1.3);
+        FillCir(12, 7.8, 1.3);
+        FillCir(15.8, 9.6, 1.3);
+        Arc(16.4, 15.2, 2.8, -0.4 * Pi, 0.6 * Pi);
       end;
   end;
 end;
