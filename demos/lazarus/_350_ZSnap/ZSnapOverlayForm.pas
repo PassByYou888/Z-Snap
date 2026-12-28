@@ -16,7 +16,7 @@ uses
   SysUtils, Classes, Math, Types, Controls, Forms, Graphics, ExtCtrls, StdCtrls, Dialogs,
   LCLType, Windows, Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine,
   Z.DrawEngine.LCL.Image, Z.Snap.Types, Z.Snap.Core, Z.Snap.Annotate,
-  Z.Snap.GDIText, Z.Snap.UI;
+  Z.Snap.GDIText, Z.Snap.UI, Z.Snap.WinCapture;
 
 type
   TSnapResultKind = (srNone, srCopy, srSave, srPin, srAnim, srVideo, srEdit);
@@ -77,6 +77,22 @@ type
     end;
     FBarCount: Integer;
     FBarRect: TRectF;
+    // window-pick mode (hover highlight while no region is selected)
+    FHoverWin: HWND;
+    FWinRect: TRect;
+    FWinTitle: string;
+    FWinRectValid: Boolean;
+    FWinClickHwnd: HWND;
+    FWinClickRect: TRect;
+    FWinClickTitle: string;
+    FWinDragging: Boolean;
+    FWinNotice: string;
+    FWinNoticeError: Boolean;
+    procedure ClearHoverWindow;
+    procedure UpdateHoverWindow(X, Y: Integer);
+    procedure CaptureHoverWindow(HWnd: HWND; const WR: TRect;
+      const WTitle: string);
+    procedure SetWinNotice(const S: string; IsError: Boolean);
     procedure SetOverlayCursor(C: TCursor);
     function LayoutHover: Integer;
     procedure ClearShapes;
@@ -112,6 +128,7 @@ type
     procedure PaintBar(D: TDrawEngine);
     procedure PaintBadge(D: TDrawEngine);
     procedure PaintTextEditor(D: TDrawEngine);
+    procedure PaintWinNotice(D: TDrawEngine);
     procedure ApplyTool(T: TSnapToolKind);
     procedure EnsureSurfaceSize;
     function CursorForXY(X, Y: Integer): TCursor;
@@ -190,8 +207,125 @@ begin
   FTool := stMove;
   FSelShape := -1;
   if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+  ClearHoverWindow;
+  FWinClickHwnd := 0;
+  FWinClickTitle := '';
+  FWinDragging := False;
+  FWinNotice := '';
+  FWinNoticeError := False;
   SetBounds(FOrgX, FOrgY, FW, FH);
   KeyPreview := True;
+end;
+
+procedure TZSnapOverlayForm.ClearHoverWindow;
+begin
+  FHoverWin := 0;
+  FWinRectValid := False;
+  FWinTitle := '';
+  FillChar(FWinRect, SizeOf(FWinRect), 0);
+end;
+
+procedure TZSnapOverlayForm.SetWinNotice(const S: string; IsError: Boolean);
+begin
+  FWinNotice := S;
+  FWinNoticeError := IsError;
+  Repaint;
+end;
+
+procedure TZSnapOverlayForm.UpdateHoverWindow(X, Y: Integer);
+var
+  SP: TPoint;
+  H: HWND;
+  WR: TRect;
+  Cl: TRect;
+  Title: string;
+  Changed: Boolean;
+begin
+  if FHasSel or (FDragMode <> 0) or FTextActive then Exit;
+  SP.X := FOrgX + X;
+  SP.Y := FOrgY + Y;
+  H := SnapWindowAtPoint(SP, GetCurrentProcessId);
+  Changed := (H <> FHoverWin);
+  if H <> 0 then
+    begin
+      WR := SnapWindowVisibleRect(H);
+      Title := SnapWindowTitle(H);
+      if Title = '' then Title := SnapWindowClassName(H);
+      if Title = '' then Title := '窗口';
+      Cl.Left := WR.Left - FOrgX;
+      Cl.Top := WR.Top - FOrgY;
+      Cl.Right := WR.Right - FOrgX;
+      Cl.Bottom := WR.Bottom - FOrgY;
+      if (H <> FHoverWin) or (Cl.Left <> FWinRect.Left) or
+         (Cl.Top <> FWinRect.Top) or (Cl.Right <> FWinRect.Right) or
+         (Cl.Bottom <> FWinRect.Bottom) or (Title <> FWinTitle) then
+        Changed := True;
+      FHoverWin := H;
+      FWinRect := Cl;
+      FWinTitle := Title;
+      FWinRectValid := True;
+    end
+  else
+    ClearHoverWindow;
+  if Changed then Repaint;
+end;
+
+procedure TZSnapOverlayForm.CaptureHoverWindow(HWnd: HWND; const WR: TRect;
+  const WTitle: string);
+var
+  Backend: TSnapWindowBackend;
+  Cap: TMRaster;
+  Err, Title: string;
+  DX, DY, SX, SY, CW, CH, Y, CapW, CapH: Integer;
+begin
+  Cap := SnapCaptureWindow(HWnd, Backend, Err);
+  if Cap = nil then
+    begin
+      SetWinNotice('窗口截图失败：' + Err, True);
+      Exit;
+    end;
+  // Paste the whole-window capture into the frozen full-screen shot at the
+  // window's on-screen position.  The overlay stays full-screen so the
+  // annotation toolbar always has enough room and surrounding desktop context
+  // remains visible.
+  CapW := Cap.Width;
+  CapH := Cap.Height;
+  DX := WR.Left - FOrgX;
+  DY := WR.Top - FOrgY;
+  SX := Max(0, -DX);
+  SY := Max(0, -DY);
+  CW := Min(CapW - SX, FW - Max(0, DX));
+  CH := Min(CapH - SY, FH - Max(0, DY));
+  if (CW <= 0) or (CH <= 0) then
+    begin
+      Cap.Free;
+      SetWinNotice('窗口截图失败：window is outside the captured desktop', True);
+      Exit;
+    end;
+  for Y := 0 to CH - 1 do
+      Move(PByte(Cap.ScanLine[SY + Y])[SX * 4],
+        PByte(FShot.ScanLine[Max(0, DY) + Y])[Max(0, DX) * 4], CW * 4);
+  Cap.Free;
+  ClearShapes;
+  FCurShape := nil;
+  FSelShape := -1;
+  if FShapeOrig <> nil then FreeAndNil(FShapeOrig);
+  FSel := Types.Rect(Max(0, DX), Max(0, DY), Max(0, DX) + CW,
+    Max(0, DY) + CH);
+  FHasSel := True;
+  FTool := stMove;
+  FHandle := -1;
+  FDragMode := 0;
+  FHoverCmd := 0;
+  ClearHoverWindow;
+  Title := WTitle;
+  if Title = '' then Title := '窗口';
+  if Length(Title) > 38 then Title := Copy(Title, 1, 37) + '…';
+  FWinNotice := '已捕获窗口：' + Title + ' · ' + IntToStr(CapW) + ' × ' +
+    IntToStr(CapH) + ' · ' + SnapWindowBackendText(Backend);
+  FWinNoticeError := False;
+  Surface.Invalidate;
+  Repaint;
 end;
 
 procedure TZSnapOverlayForm.EnsureSurfaceSize;
@@ -948,7 +1082,8 @@ var
   P: TZSPalette;
   R: TRect;
   I: Integer;
-  PX, PY: Double;
+  PX, PY, TW: Double;
+  S: string;
 begin
   P := ZSPalette(True);
   // 1. frozen screenshot
@@ -1011,17 +1146,77 @@ begin
     end
   else
     begin
-      // full mask + crosshair
+      // full mask; bright or highlighted window under the cursor
       ZBox(D, 0, 0, FW, FH, P.Mask);
-      D.PushClip(RectV2(0, 0, FW, FH));
-      PaintMagnifier(D);
-      D.PopClip;
+      if FWinRectValid and (not FTextActive) then
+        begin
+          R := FWinRect;
+          if (R.Right > R.Left) and (R.Bottom > R.Top) then
+            begin
+              D.PushClip(RectV2(0, 0, FW, FH));
+              D.PushClip(RectV2(R.Left, R.Top, R.Right, R.Bottom));
+              D.DrawPicture(FShot, RectV2(0, 0, FW, FH),
+                RectV2(0, 0, FW, FH), 1.0);
+              D.PopClip;
+              // outer dark halo + crisp accent border
+              D.DrawBox(RectV2(R.Left - 1, R.Top - 1, R.Right + 1, R.Bottom + 1),
+                ZColA(DEColor(0, 0, 0, 1), 0.55), 4.0);
+              D.DrawBox(RectV2(R.Left, R.Top, R.Right, R.Bottom),
+                ZColA(P.Accent, 1), 2.5);
+              // title + size label just above the window
+              I := R.Right - R.Left;
+              if I < 1 then I := 1;
+              PX := R.Left;
+              PY := R.Top - 30;
+              if PY < 6 then PY := R.Top + 8;
+              if PX < 6 then PX := 6;
+              S := FWinTitle + '   ' + IntToStr(R.Right - R.Left) + ' × ' +
+                IntToStr(R.Bottom - R.Top);
+              TW := ZTextW(FText, S, 12.5) + 22;
+              if PX + TW > FW - 6 then PX := FW - TW - 6;
+              if PX < 6 then PX := 6;
+              ZFillRR(D, PX, PY, TW, 24, 7, ZColA(P.Bg, 0.94));
+              ZStrokeRR(D, PX, PY, TW, 24, 7, P.Accent, 1.2);
+              ZTextL(D, FText, S, 12.5, PX + 11, PY + 3, DEColor(1, 1, 1, 1));
+              D.PopClip;
+            end;
+        end
+      else
+        begin
+          D.PushClip(RectV2(0, 0, FW, FH));
+          PaintMagnifier(D);
+          D.PopClip;
+        end;
       // hint pill at bottom centre
-      ZFillRR(D, FW / 2 - 250, FH - 62, 500, 38, 19, ZColA(P.Bg, 0.88));
-      ZStrokeRR(D, FW / 2 - 250, FH - 62, 500, 38, 19, P.BorderStrong, 1);
-      ZTextC(D, FText, '拖动鼠标框选区域　·　右键 / Esc 取消　·　Enter 全屏复制',
-        12.5, FW / 2 - 250, FH - 62, 500, 38, DEColor(1, 1, 1, 1));
+      ZFillRR(D, FW / 2 - 340, FH - 62, 680, 38, 19, ZColA(P.Bg, 0.88));
+      ZStrokeRR(D, FW / 2 - 340, FH - 62, 680, 38, 19, P.BorderStrong, 1);
+      ZTextC(D, FText,
+        '移动鼠标高亮窗口，单击截整窗　·　拖动框选区域　·　右键 / Esc 取消　·　Enter 全屏复制',
+        12.5, FW / 2 - 340, FH - 62, 680, 38, DEColor(1, 1, 1, 1));
     end;
+  PaintWinNotice(D);
+end;
+
+procedure TZSnapOverlayForm.PaintWinNotice(D: TDrawEngine);
+var
+  P: TZSPalette;
+  S: string;
+  TW, BX, BY: Double;
+begin
+  if FWinNotice = '' then Exit;
+  P := ZSPalette(True);
+  S := FWinNotice;
+  if Length(S) > 76 then S := Copy(S, 1, 75) + '…';
+  TW := ZTextW(FText, S, 12.5) + 28;
+  if TW < 180 then TW := 180;
+  if TW > FW - 16 then TW := Max(100, FW - 16);
+  BX := (FW - TW) / 2;
+  BY := 12;
+  if FWinNoticeError then
+      ZFillRR(D, BX, BY, TW, 30, 9, ZHex('#C0392B'))
+  else
+      ZFillRR(D, BX, BY, TW, 30, 9, ZHex('#1E6F50'));
+  ZTextC(D, FText, S, 12.5, BX + 8, BY, TW - 16, 30, DEColor(1, 1, 1, 1));
 end;
 
 procedure TZSnapOverlayForm.PaintBadge(D: TDrawEngine);
@@ -1285,6 +1480,7 @@ var
 begin
   ZOvlLog(Format('down %d,%d btn=%d hasSel=%d tool=%d', [X, Y, Ord(Button), Ord(FHasSel), Ord(FTool)]));
   FMouse := Types.Point(X, Y);
+  if FHasSel and (FWinNotice <> '') then FWinNotice := '';
   if Button = mbRight then
     begin
       if FHasSel then
@@ -1352,6 +1548,11 @@ begin
 
   if not FHasSel then
     begin
+      FWinClickHwnd := FHoverWin;
+      FWinClickRect := FWinRect;
+      FWinClickTitle := FWinTitle;
+      FWinDragging := False;
+      FWinNotice := '';
       FDragMode := 1;
       FDragStart := Types.Point(X, Y);
       FSel := Types.Rect(X, Y, X, Y);
@@ -1478,8 +1679,14 @@ begin
         end
       else
         begin
-          SetOverlayCursor(crCross);
-          if not FHasSel then Repaint;
+          if not FHasSel then
+            begin
+              UpdateHoverWindow(X, Y);
+              if FHoverWin <> 0 then SetOverlayCursor(crHandPoint)
+              else SetOverlayCursor(crCross);
+            end
+          else
+              SetOverlayCursor(crCross);
         end;
       Exit;
     end;
@@ -1487,6 +1694,14 @@ begin
   case FDragMode of
     1:
       begin
+        if (not FWinDragging) and
+           ((Abs(X - FDragStart.X) > 3) or (Abs(Y - FDragStart.Y) > 3)) then
+          begin
+            FWinDragging := True;
+            FWinClickHwnd := 0;
+            ClearHoverWindow;
+          end;
+        if not FWinDragging then Exit;
         FSel.Left := Min(FDragStart.X, X);
         FSel.Top := Min(FDragStart.Y, Y);
         FSel.Right := Max(FDragStart.X, X);
@@ -1576,6 +1791,16 @@ begin
   case FDragMode of
     1:
       begin
+        if (not FWinDragging) and (FWinClickHwnd <> 0) then
+          begin
+            FDragMode := 0;
+            FSel := Types.Rect(0, 0, 0, 0);
+            FHasSel := False;
+            CaptureHoverWindow(FWinClickHwnd, FWinClickRect, FWinClickTitle);
+            FWinClickHwnd := 0;
+            Exit;
+          end;
+        FWinClickHwnd := 0;
         FDragMode := 0;
         W := FSel.Right - FSel.Left;
         H := FSel.Bottom - FSel.Top;

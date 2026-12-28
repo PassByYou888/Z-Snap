@@ -12,7 +12,7 @@ program zsnap_cli;
 uses
   Windows, SysUtils, Classes, Math,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.Snap.Types, Z.Snap.Core, Z.Snap.MCP, Z.Snap.Anim,
-  Z.Snap.Video, Z.Snap.VideoEdit;
+  Z.Snap.Video, Z.Snap.VideoEdit, Z.Snap.WinCapture;
 {$R *.res}
 
 type
@@ -37,6 +37,8 @@ begin
   WriteLn('  zsnap-cli --stdio                 MCP server over stdin/stdout');
   WriteLn('  zsnap-cli --capture [N]           capture full screen or monitor N (1-based)');
   WriteLn('  zsnap-cli --capture-rect x,y,w,h  capture a screen rectangle');
+  WriteLn('  zsnap-cli --list-windows          list visible top-level windows (hwnd, rect, title)');
+  WriteLn('  zsnap-cli --capture-window <hwnd> capture one whole window, even if occluded');
   WriteLn('  zsnap-cli --out <path>            write the capture to <path> (.png/.jpg/.webp)');
   WriteLn('  zsnap-cli --no-history            with --capture*: do not add to the history index');
   WriteLn('  zsnap-cli --gif [N]               record an animated GIF of the virtual desktop or monitor N');
@@ -156,6 +158,75 @@ begin
   if (OutPath = '') and (not Ok) then ;
 end;
 
+procedure RunListWindows;
+var
+  L: TSnapWindowInfoArray;
+  I: Integer;
+  Title: string;
+begin
+  L := SnapWindowList;
+  WriteLn('windows=' + IntToStr(Length(L)));
+  for I := 0 to High(L) do
+    begin
+      Title := StringReplace(L[I].Title, #13, ' ', [rfReplaceAll]);
+      Title := StringReplace(Title, #10, ' ', [rfReplaceAll]);
+      WriteLn(Format('hwnd=0x%x pid=%d rect=%d,%d,%d,%d min=%d cloak=%d class=%s title=%s',
+        [PtrUInt(L[I].Hwnd), L[I].Pid, L[I].Rect.Left, L[I].Rect.Top,
+         L[I].Rect.Right - L[I].Rect.Left, L[I].Rect.Bottom - L[I].Rect.Top,
+         Ord(L[I].Minimized), Ord(L[I].Cloaked), L[I].ClassName, Title]));
+    end;
+end;
+
+procedure RunCaptureWindow;
+var
+  Arg, OutPath, Err: string;
+  HW: QWord;
+  H: HWND;
+  Backend: TSnapWindowBackend;
+  WR: TRect;
+begin
+  Arg := ArgAfter('--capture-window');
+  if Arg = '' then
+    begin
+      WriteLn('--capture-window requires a window handle');
+      ExitCode := 2;
+      Exit;
+    end;
+  try
+    if (Length(Arg) > 2) and (Copy(Arg, 1, 2) = '0x') then
+        HW := StrToQWord('$' + Copy(Arg, 3, MaxInt))
+    else
+        HW := StrToQWord(Arg);
+  except
+    WriteLn('invalid window handle');
+    ExitCode := 2;
+    Exit;
+  end;
+  H := HWND(HW);
+  OutPath := ArgAfter('--out');
+  R := SnapCaptureWindow(H, Backend, Err);
+  if R = nil then
+    begin
+      WriteLn('capture-window failed: ' + Err);
+      ExitCode := 2;
+      Exit;
+    end;
+  if OutPath <> '' then
+    begin
+      Ok := SnapSaveRaster(R, OutPath, sfPNG, 100);
+      if Ok then WriteLn(OutPath) else WriteLn('save failed');
+    end;
+  if (FindArg('--no-history') = 0) and
+    SnapHistoryAdd(R, 'cli:window', Item, C_ZSnap_HISTORY_LIMIT_DEFAULT) then
+      WriteLn('history=' + Item.FullPath);
+  if GetWindowRect(H, WR) then
+      WriteLn(Format('rect=%d,%d,%d,%d', [WR.Left, WR.Top,
+        WR.Right - WR.Left, WR.Bottom - WR.Top]));
+  WriteLn('backend=' + SnapWindowBackendText(Backend));
+  if ZSnapWinCaptureDiag <> '' then WriteLn('diag=' + ZSnapWinCaptureDiag);
+  WriteLn('size=' + IntToStr(R.Width) + 'x' + IntToStr(R.Height));
+  R.Free;
+end;
 procedure RunMonitors;
 var
   I, C: Integer;
@@ -537,6 +608,16 @@ begin
   if FindArg('--monitors') > 0 then
     begin
       RunMonitors;
+      Exit;
+    end;
+  if FindArg('--list-windows') > 0 then
+    begin
+      RunListWindows;
+      Exit;
+    end;
+  if FindArg('--capture-window') > 0 then
+    begin
+      RunCaptureWindow;
       Exit;
     end;
   if FindArg('--gif') > 0 then
