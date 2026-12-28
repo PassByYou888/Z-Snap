@@ -141,5 +141,6 @@ if ($Show) {
   $form.BackgroundImageLayout = 'Stretch'
   $form.TopMost = $true
   $form.ShowInTaskbar = $false
+  $form.Text = 'Z-Snap 演示桌面'
   [System.Windows.Forms.Application]::Run($form)
 }
