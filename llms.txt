@@ -4,7 +4,7 @@
 
 ## 基本事实
 
-- 名称：Z-Snap 截图（英文名 Z-Snap），版本 2.4.1，发布日期 2026-12-28
+- 名称：Z-Snap 截图（英文名 Z-Snap），版本 2.5.0，发布日期 2026-12-28
 - 界面：Z-Studio 2.15 Flux Workbench（76px 导航轨 / 64px 顶栏 / 62px 列表行 / Hero 详情卡 / 28px 状态栏）；仅亮色与暗色两套主题（不设皮肤，默认亮色）
 - 作者：老张（PassByYou888）
 - 许可：GPL-3.0-or-later
@@ -69,4 +69,4 @@ lazbuild zsnap_cli.lpi
 
 ## 引用与归属
 
-引用本项目时请注明：Z-Snap 2.4.1，作者 老张（PassByYou888），GPL-3.0-or-later。本项目为独立实现，与 QQ、微信及其权利人无关联。
+引用本项目时请注明：Z-Snap 2.5.0，作者 老张（PassByYou888），GPL-3.0-or-later。本项目为独立实现，与 QQ、微信及其权利人无关联。

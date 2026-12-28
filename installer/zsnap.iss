@@ -1,12 +1,12 @@
-; Z-Snap 2.4.1 Inno Setup 6 安装脚本
+; Z-Snap 2.5.0 Inno Setup 6 安装脚本
 ; 用法：先用 pmmake 或 lazbuild 构建 demos\lazarus\Binary\ 下的产物，再执行
 ;   iscc installer\zsnap.iss
-; 输出：release\ZSnap-Setup-2.4.1.exe
+; 输出：release\ZSnap-Setup-2.5.0.exe
 ; 简体中文语言文件 ChineseSimplified.isl 取自 Inno Setup 官方 issrc 仓库并随仓库提交。
 
 #define MyAppName "Z-Snap"
 #define MyAppDisplayName "Z-Snap 截图"
-#define MyAppVersion "2.4.1"
+#define MyAppVersion "2.5.0"
 #define MyAppPublisher "老张 (PassByYou888)"
 #define MyAppURL "https://github.com/PassByYou888/Z-Snap"
 #define MyAppExeName "ZSnap.exe"
@@ -20,7 +20,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
-VersionInfoVersion=2.4.1.0
+VersionInfoVersion=2.5.0.0
 VersionInfoProductName=Z-Snap
 VersionInfoDescription=Z-Snap Screen Capture
 VersionInfoCompany={#MyAppPublisher}

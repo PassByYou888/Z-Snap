@@ -4,7 +4,7 @@
 
 - Repositories: <https://github.com/PassByYou888/Z-Snap> · <https://gitee.com/passbyyou888/Z-Snap>
 - License: GPL-3.0-or-later (Copyright (C) 2026 老张 / PassByYou888)
-- Version: v2.4.1 (Windows 10 / 11 x64)
+- Version: v2.5.0 (Windows 10 / 11 x64)
 
 ![Z-Snap workbench (dark)](demos/screenshots/main_history_selected_dark.png)
 
@@ -54,7 +54,7 @@ Hover to highlight the top-level window under the cursor, click to capture the f
 
 ## Quick start
 
-1. Download `ZSnap-2.4.1-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.4.1.exe` (built from `installer/zsnap.iss` and also attached to Releases).
+1. Download `ZSnap-2.5.0-win64-portable.zip` from Releases, or download `ZSnap-Setup-2.5.0.exe` (built from `installer/zsnap.iss` and also attached to Releases).
 2. Extract and run `ZSnap.exe` next to `zsnap-cli.exe` and `zsnap.ico`.
 3. Press `Alt + A` (or whichever preset is shown as active) and start capturing.
 
