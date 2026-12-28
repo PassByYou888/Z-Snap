@@ -16,7 +16,7 @@ uses
   Z.Core, Z.Geometry2D, Z.MemoryRaster;
 
 const
-  C_ZSnap_VERSION = '2.4.0';
+  C_ZSnap_VERSION = '2.4.1';
   C_ZSnap_APP = 'Z-Snap';
   C_ZSnap_MCP_SERVER = 'zsnap-mcp';
   C_ZSnap_MCP_PROTOCOL = '2025-06-18';

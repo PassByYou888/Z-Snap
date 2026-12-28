@@ -2,6 +2,14 @@
 
 本项目遵循语义化版本；版本号与 `src/Z.Snap.Types.pas` 的 `C_ZSnap_VERSION` 保持一致。
 
+## v2.4.1（2026-12-28）修复唤起截图后长时间黑屏：悬浮层显示前预渲染首帧
+
+### 修复
+
+- **点击截图 / 按热键后屏幕长时间黑屏**：根因是 `TZSnapOverlayForm` 以 `Color = clBlack` 全屏显示，但 `Prepare` 只搬运冻结帧、从未在 `ShowModal` 前绘制首帧；`Surface` 上只有构造时分配的空白位图，必须等到第一次鼠标移动触发 `Repaint` 才出现画面，导致整屏黑色停留数秒甚至更久。
+- **修复方式**：抽出 `RenderFrame(AWidth, AHeight)`，在 `Prepare` 中先按虚拟桌面尺寸设置 `Surface` 并调用 `RenderInitial` 离屏渲染冻结帧；新增 `FormShow` 在窗口获得最终 DPI/客户区尺寸后复绘并同步刷新 `Surface`。悬浮层出现时就是暗化后的截图，鼠标未移动也不再黑屏。
+- **实测**：1920×1080 单屏三轮热键触发，悬浮层可见耗时 232–263 ms；`Prepare` 离屏首帧 115–128 ms；悬浮层可见 120 ms 后全屏抽样 `avg=240–249 / max=255`（正常高亮截图，非黑色）；Esc 取消正常且从可见主窗发起时会恢复主窗。详见 `docs/verification.md` 第 15 节。
+
 ## v2.4.0（2026-12-28）统一 Z-Studio 2.15 Flux Workbench UI 体系：亮 / 暗双主题
 
 ### 新增 / 变更

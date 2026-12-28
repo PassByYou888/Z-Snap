@@ -1,6 +1,6 @@
 # Z-Snap 界面与设计系统（UI_DESIGN）
 
-> 适用版本：Z-Snap 2.4.0（Z-Studio 2.15 Flux Workbench 统一 UI 体系）。
+> 适用版本：Z-Snap 2.4.1（Z-Studio 2.15 Flux Workbench 统一 UI 体系）。
 > 适用范围：主窗口（历史 / 设置 / MCP / 关于）、全屏冻结悬浮层、置顶贴图窗、录制 HUD 与视频编辑窗。整套界面由 Z.DrawEngine 自绘，LCL 仅提供窗口宿主与 `.lfm` 窗体声明；配色、字体与组件节奏全部走语义令牌。
 
 ## 1. 设计语言：Z-Studio 2.15 Flux Workbench

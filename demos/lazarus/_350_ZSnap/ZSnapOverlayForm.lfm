@@ -19,6 +19,7 @@ object ZSnapOverlayForm: TZSnapOverlayForm
   KeyPreview = True
   OnCreate = FormCreate
   OnDestroy = FormDestroy
+  OnShow = FormShow
   OnKeyDown = FormKeyDown
   OnKeyPress = FormKeyPress
   OnUTF8KeyPress = FormUTF8KeyPress

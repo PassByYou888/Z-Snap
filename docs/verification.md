@@ -209,3 +209,21 @@
 - 亮色：`main_history_light.png`、`main_history_selected_light.png`、`page_settings_light.png`、`page_mcp_light.png`、`page_about_light.png`
 - 暗色：`main_history_dark.png`、`main_history_selected_dark.png`、`page_settings_dark.png`、`page_mcp_dark.png`、`page_about_dark.png`
 - 全部截图通过 `EnumWindows` 定位 `Z-Snap 截图` 主窗并用 `PrintWindow(h, hdc, 2)` 截取单窗口客户区，满足 P0 隐私要求。旧 2.3.0 的 `window_capture_*.png` 与 `overlay_*.png` 等流程截图保留。
+
+## 15. 2.4.1 截图悬浮层首帧黑屏修复验证
+
+### 根因与修改
+
+- 根因：`TZSnapOverlayForm` 为全屏 `Color=clBlack` 无边框窗体，`Prepare` 只接管冻结帧并设置尺寸，未在 `ShowModal` 前绘制 `Surface`；`TDrawEngineLCLImage` 构造时只分配初始空白位图，首帧必须等到鼠标移动命中 `UpdateHoverWindow` / `SurfaceMouseMove` 后触发 `Repaint` 才渲染，期间整屏显示黑色。
+- 修改：新增 `RenderFrame(AWidth, AHeight)`；`Prepare` 中设置 `Surface` 边界并调用 `RenderInitial` 在隐藏状态离屏绘制冻结截图；新增 `FormShow` 在同窗口获得最终客户区尺寸后复绘并调用 `Surface.Update` 立即刷新。重编译 Release 版 `ZSnap.exe`（FPC 3.2.2 x86_64-win64，Windows 11 x64，1920×1080）。
+
+### 实测（热键唤起全屏悬浮层，未移动鼠标）
+
+- 三轮重复（最终 2.4.1 Release 构建）：悬浮层可见耗时 `263 ms / 245 ms / 232 ms`；`overlay.log` 显示 `Prepare` 离屏首帧耗时 `128 ms / 115 ms / 116 ms`（`prepare` 到 `prepare rendered`）。
+- 悬浮层可见 120 ms 后对全屏 35 点抽样：三轮为 `avg=249 / 240 / 240、max=255`（截图画面已显示，最大亮度 255，非全黑）；随后发送 `WM_MOUSEMOVE` 高亮窗口重绘正常。
+- 发送 Esc：悬浮层关闭且日志记录 `key=27`、`cancel`，无异常；从可见主窗发起时 Esc 取消后约 250 ms 内主窗恢复显示（`DoCaptureAction` 空结果分支修复，三轮均为 `main_back=True`）。
+
+### 说明
+
+- 此修复只改变首帧绘制时序，不改变选区、标注、窗口拾取、动图/视频录制与外部编辑器流程。
+- 复测环境为单屏 1920×1080；多屏虚拟桌面路径沿用原有 `SnapVirtualScreen` 与 `SetBounds` 逻辑，未接第二块物理屏实测。

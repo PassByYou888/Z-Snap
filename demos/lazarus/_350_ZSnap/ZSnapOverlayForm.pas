@@ -28,6 +28,7 @@ type
     procedure InlineEditChange(Sender: TObject);
     procedure FormCreate(Sender: TObject);
     procedure FormDestroy(Sender: TObject);
+    procedure FormShow(Sender: TObject);
     procedure SurfaceMouseDown(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
     procedure SurfaceMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
@@ -131,6 +132,7 @@ type
     procedure PaintWinNotice(D: TDrawEngine);
     procedure ApplyTool(T: TSnapToolKind);
     procedure EnsureSurfaceSize;
+    procedure RenderFrame(AWidth, AHeight: Integer);
     function CursorForXY(X, Y: Integer): TCursor;
     procedure DoDblClickEmpty;
   public
@@ -138,6 +140,7 @@ type
     ResultRaster: TMRaster;
     ResultRect: Windows.TRect;
     procedure Prepare(Shot: TMRaster; const OrgX, OrgY: Integer);
+    procedure RenderInitial;
     procedure Repaint;
   end;
 
@@ -147,6 +150,8 @@ var
 implementation
 
 {$R *.lfm}
+
+procedure ZOvlLog(const S: string); forward;
 
 const
   CMD_TOOL_BASE = 300;    // + Ord(TSnapToolKind)
@@ -191,6 +196,21 @@ begin
   if FShot <> nil then FreeAndNil(FShot);
 end;
 
+procedure TZSnapOverlayForm.FormShow(Sender: TObject);
+begin
+  // The first frame is pre-rendered in Prepare while the window is hidden.
+  // Repaint once on show in case the surface received its final DPI/client
+  // size only when the window was created, then force an immediate paint so
+  // the user never sees the black form background.
+  Repaint;
+  if Surface <> nil then
+    begin
+      Surface.Invalidate;
+      Surface.Update;
+    end;
+  ZOvlLog('show');
+end;
+
 procedure TZSnapOverlayForm.Prepare(Shot: TMRaster; const OrgX, OrgY: Integer);
 begin
   if FShot <> nil then FreeAndNil(FShot);
@@ -215,6 +235,15 @@ begin
   FWinNoticeError := False;
   SetBounds(FOrgX, FOrgY, FW, FH);
   KeyPreview := True;
+  // Render the frozen screenshot before ShowModal: the form's Color is black,
+  // so showing an empty Surface first made the whole screen go black until the
+  // first mouse move/repaint.   Doing the heavy surface allocation + paint
+  // while hidden makes the overlay appear already fully rendered.
+  if Surface <> nil then
+    Surface.SetBounds(0, 0, FW, FH);
+  ZOvlLog(Format('prepare %dx%d at %d,%d', [FW, FH, FOrgX, FOrgY]));
+  RenderInitial;
+  ZOvlLog('prepare rendered');
 end;
 
 procedure TZSnapOverlayForm.ClearHoverWindow;
@@ -1440,17 +1469,16 @@ begin
     end;
 end;
 
-procedure TZSnapOverlayForm.Repaint;
+procedure TZSnapOverlayForm.RenderFrame(AWidth, AHeight: Integer);
 var
   D: TDrawEngine;
 begin
   if (FPresenter = nil) or (FShot = nil) then Exit;
-  EnsureSurfaceSize;
-  if (FW <= 0) or (FH <= 0) then Exit;
-  FPresenter.SetSize(FW, FH);
+  if (AWidth <= 0) or (AHeight <= 0) then Exit;
+  FPresenter.SetSize(AWidth, AHeight);
   FPresenter.BeginFrame;
   D := FPresenter.Engine;
-  D.FillBox(RectV2(0, 0, FW, FH), DEColor(0.05, 0.07, 0.11, 1));
+  D.FillBox(RectV2(0, 0, AWidth, AHeight), DEColor(0.05, 0.07, 0.11, 1));
   if FHasSel then BuildBar;
   try
     PaintOverlay(D);
@@ -1466,6 +1494,21 @@ begin
       end;
   end;
   FPresenter.Render;
+end;
+
+procedure TZSnapOverlayForm.RenderInitial;
+begin
+  if (FPresenter = nil) or (FShot = nil) then Exit;
+  if (FW <= 0) or (FH <= 0) then Exit;
+  RenderFrame(FW, FH);
+end;
+
+procedure TZSnapOverlayForm.Repaint;
+begin
+  if (FPresenter = nil) or (FShot = nil) then Exit;
+  EnsureSurfaceSize;
+  if (FW <= 0) or (FH <= 0) then Exit;
+  RenderFrame(FW, FH);
 end;
 
 // ---------------------------------------------------------------- input

@@ -1,6 +1,6 @@
 {
   "project": "Z-Snap",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "release_date": "2026-12-28",
   "license": "GPL-3.0-or-later",
   "author": "老张 (PassByYou888)",
@@ -13,25 +13,25 @@
   "binaries": [
     {
       "file": "ZSnap.exe",
-      "bytes": 15185920,
-      "sha256": "9dfb40ef0ca342a7c7af73294c085632177dc0ba2c2f1fe6ccd41d25ca2f2789"
+      "bytes": 15186944,
+      "sha256": "4b64a1a2cf04d1bd04fdf01ba65b3efddd2cd078245dcaf8837fec17bc09c0db"
     },
     {
       "file": "zsnap-cli.exe",
       "bytes": 12413440,
-      "sha256": "86daddf5be865c5af5481ce5ebaa619a40c175ffa74b597f0be5264268384dd4"
+      "sha256": "2f0601c096d8cfbe762c61589e42e0ca0ea58109ac7746875221e64ff151c293"
     }
   ],
   "release": [
     {
-      "bytes": 45342635,
-      "file": "ZSnap-2.4.0-win64-portable.zip",
-      "sha256": "e1861b2cd22d9aa684ab766ecf2c467cb9fe86230ba18309c8eff74b2bf1453c"
+      "bytes": 45344655,
+      "file": "ZSnap-2.4.1-win64-portable.zip",
+      "sha256": "c998e57e60e1fd6ef70a1f486ea9af4fcf1b496a59ef58c338415ac0c9eee2e2"
     },
     {
-      "bytes": 37929332,
-      "file": "ZSnap-Setup-2.4.0.exe",
-      "sha256": "d62f6da39c7c1c6ff9353c0c240aec11b9c15f3c77ae7d079f59d46f7b734f07"
+      "bytes": 37936853,
+      "file": "ZSnap-Setup-2.4.1.exe",
+      "sha256": "ac1b36134e1c6133bd2dfb55cfb2e22df9a665d068a5fbebb4c5e5cf41b87b53"
     }
   ],
   "mcp": {

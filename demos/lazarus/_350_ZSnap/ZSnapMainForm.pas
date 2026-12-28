@@ -2402,6 +2402,14 @@ begin
   if (R = nil) or (Kind = srNone) then
     begin
       if R <> nil then R.Free;
+      // Cancel / empty result: restore the main window if capture was started
+      // from the visible UI (do not pop it up when invoked from hotkey/tray).
+      if not WasHidden then
+        begin
+          Show;
+          BringToFront;
+          Repaint;
+        end;
       Exit;
     end;
   // record into local history library
