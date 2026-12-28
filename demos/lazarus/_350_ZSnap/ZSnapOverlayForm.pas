@@ -1204,9 +1204,9 @@ begin
               TW := ZTextW(FText, S, 12.5) + 22;
               if PX + TW > FW - 6 then PX := FW - TW - 6;
               if PX < 6 then PX := 6;
-              ZFillRR(D, PX, PY, TW, 24, 7, ZColA(P.Bg, 0.94));
-              ZStrokeRR(D, PX, PY, TW, 24, 7, P.Accent, 1.2);
-              ZTextL(D, FText, S, 12.5, PX + 11, PY + 3, DEColor(1, 1, 1, 1));
+              ZFillRR(D, PX, PY, TW, 26, 8, ZColA(P.TopBar, 0.96));
+              ZStrokeRR(D, PX + 0.5, PY + 0.5, TW - 1, 25, 8, P.Accent, 1.4);
+              ZTextL(D, FText, S, 12.5, PX + 11, PY + 4, P.Text, True);
               D.PopClip;
             end;
         end
@@ -1217,11 +1217,11 @@ begin
           D.PopClip;
         end;
       // hint pill at bottom centre
-      ZFillRR(D, FW / 2 - 340, FH - 62, 680, 38, 19, ZColA(P.Bg, 0.88));
-      ZStrokeRR(D, FW / 2 - 340, FH - 62, 680, 38, 19, P.BorderStrong, 1);
+      ZFillRR(D, FW / 2 - 340, FH - 62, 680, 38, 19, ZColA(P.TopBar, 0.94));
+      ZStrokeRR(D, FW / 2 - 339.5, FH - 61.5, 679, 37, 19, P.BorderStrong, 1);
       ZTextC(D, FText,
         '移动鼠标高亮窗口，单击截整窗　·　拖动框选区域　·　右键 / Esc 取消　·　Enter 全屏复制',
-        12.5, FW / 2 - 340, FH - 62, 680, 38, DEColor(1, 1, 1, 1));
+        12.5, FW / 2 - 340, FH - 62, 680, 38, P.Text, True);
     end;
   PaintWinNotice(D);
 end;
@@ -1236,16 +1236,23 @@ begin
   P := ZSPalette(True);
   S := FWinNotice;
   if Length(S) > 76 then S := Copy(S, 1, 75) + '…';
-  TW := ZTextW(FText, S, 12.5) + 28;
+  TW := ZTextW(FText, S, 12.5, True) + 32;
   if TW < 180 then TW := 180;
   if TW > FW - 16 then TW := Max(100, FW - 16);
   BX := (FW - TW) / 2;
   BY := 12;
   if FWinNoticeError then
-      ZFillRR(D, BX, BY, TW, 30, 9, ZHex('#C0392B'))
+    begin
+      ZFillRR(D, BX, BY, TW, 34, 10, P.DangerSoft);
+      ZStrokeRR(D, BX + 0.5, BY + 0.5, TW - 1, 33, 10, ZColA(P.Danger, 0.55), 1);
+      ZTextC(D, FText, S, 12.5, BX + 12, BY, TW - 24, 34, P.Danger, True);
+    end
   else
-      ZFillRR(D, BX, BY, TW, 30, 9, ZHex('#1E6F50'));
-  ZTextC(D, FText, S, 12.5, BX + 8, BY, TW - 16, 30, DEColor(1, 1, 1, 1));
+    begin
+      ZFillRR(D, BX, BY, TW, 34, 10, P.SuccessSoft);
+      ZStrokeRR(D, BX + 0.5, BY + 0.5, TW - 1, 33, 10, ZColA(P.Success, 0.55), 1);
+      ZTextC(D, FText, S, 12.5, BX + 12, BY, TW - 24, 34, P.Success, True);
+    end;
 end;
 
 procedure TZSnapOverlayForm.PaintBadge(D: TDrawEngine);
@@ -1257,13 +1264,14 @@ var
 begin
   P := ZSPalette(True);
   S := IntToStr(FSel.Right - FSel.Left) + ' × ' + IntToStr(FSel.Bottom - FSel.Top);
-  TW := ZTextW(FText, S, 12) + 18;
+  TW := ZTextW(FText, S, 12, True) + 22;
   BX := FSel.Left;
-  BY := FSel.Top - 28;
+  BY := FSel.Top - 32;
   if BY < 6 then BY := FSel.Top + 8;
   if BX + TW > FW - 6 then BX := FW - TW - 6;
-  ZFillRR(D, BX, BY, TW, 22, 6, ZColA(P.Bg, 0.85));
-  ZTextC(D, FText, S, 12, BX, BY, TW, 22, DEColor(1, 1, 1, 1));
+  ZFillRR(D, BX, BY, TW, 24, 7, ZColA(P.TopBar, 0.94));
+  ZStrokeRR(D, BX + 0.5, BY + 0.5, TW - 1, 23, 7, P.BorderStrong, 1);
+  ZTextC(D, FText, S, 12, BX, BY, TW, 24, P.Text, True);
 end;
 
 procedure TZSnapOverlayForm.PaintTextEditor(D: TDrawEngine);
@@ -1299,11 +1307,12 @@ begin
   MX := FMouse.X; MY := FMouse.Y;
   BX := MX + 18; BY := MY + 18;
   if BX + BSW > FW - 8 then BX := MX - 18 - BSW;
-  if BY + 96 > FH - 8 then BY := MY - 18 - 96;
+  if BY + 100 > FH - 8 then BY := MY - 18 - 100;
   if BX < 8 then BX := 8;
   if BY < 8 then BY := 8;
-  ZFillRR(D, BX, BY, BSW, 100, 10, ZColA(P.Bg, 0.94));
-  ZStrokeRR(D, BX, BY, BSW, 100, 10, P.BorderStrong, 1);
+  ZFillRR(D, BX - 1, BY + 4, BSW + 2, 104, 13, ZColA(DEColor(0, 0, 0, 1), 0.35));
+  ZFillRR(D, BX, BY, BSW, 100, 12, ZColA(P.TopBar, 0.96));
+  ZStrokeRR(D, BX + 0.5, BY + 0.5, BSW - 1, 99, 12, P.BorderStrong, 1);
 
   SX := MX - 4.5; SY := MY - 4.5;
   SX2 := SX + 9; SY2 := SY + 9;
@@ -1311,9 +1320,9 @@ begin
   D.DrawPicture(FShot, RectV2(SX, SY, SX2, SY2),
     RectV2(BX + 8, BY + 6, BX + 8 + AREA, BY + 6 + AREA), 1.0);
   D.PopClip;
-  ZStrokeRR(D, BX + 8, BY + 6, AREA, AREA, 3, P.Border, 1);
+  ZStrokeRR(D, BX + 8, BY + 6, AREA, AREA, 4, P.BorderStrong, 1);
   // centre crosshair
-  CX := BX + 8 + AREA / 2; CY := BY +6 + AREA / 2;
+  CX := BX + 8 + AREA / 2; CY := BY + 6 + AREA / 2;
   ZLine(D, CX - 10, CY, CX + 10, CY, ZColA(DEColor(1, 1, 1, 1), 0.85), 1);
   ZLine(D, CX, CY - 10, CX, CY + 10, ZColA(DEColor(1, 1, 1, 1), 0.85), 1);
 
@@ -1323,30 +1332,35 @@ begin
   R := Byte((Cl shr 16) and $FF);
   G := Byte((Cl shr 8) and $FF);
   B := Byte(Cl and $FF);
-  ZFillRR(D, BX + 8, BY + AREA + 11, 13, 13, 3, DEColor(R / 255, G / 255, B / 255, 1));
-  ZStrokeRR(D, BX + 8, BY + AREA + 11, 13, 13, 3, P.BorderStrong, 1);
-  ZTextL(D, FText, Format('#%.2X%.2X%.2X', [R, G, B]), 11, BX + 26, BY + AREA + 11,
-    DEColor(1, 1, 1, 1));
-  ZTextL(D, FText, Format('%d, %d', [FMouse.X + FOrgX, FMouse.Y + FOrgY]), 11,
-    BX + 8, BY + AREA + 27, DEColor(1, 1, 1, 0.72));
+  ZFillRR(D, BX + 8, BY + AREA + 9, 13, 13, 4, DEColor(R / 255, G / 255, B / 255, 1));
+  ZStrokeRR(D, BX + 8, BY + AREA + 9, 13, 13, 4, P.BorderStrong, 1);
+  ZTextL(D, FText, Format('#%.2X%.2X%.2X', [R, G, B]), 11, BX + 27, BY + AREA + 9,
+    P.Text, True);
+  ZTextL(D, FText, Format('%d, %d', [FMouse.X + FOrgX, FMouse.Y + FOrgY]), 10.5,
+    BX + 8, BY + AREA + 26, P.TextMuted);
 end;
 
 procedure TZSnapOverlayForm.PaintBar(D: TDrawEngine);
 var
-  P: TZSPalette;
+  P, LP: TZSPalette;
   I, Cmd, Tool: Integer;
   R: TRectF;
   Hover, Active: Boolean;
-  Col: TDEColor;
-  CX, CY: Double;
+  Col, Col2: TDEColor;
+  CX, CY, BarW, BarH: Double;
 begin
   if not FHasSel then Exit;
   P := ZSPalette(True);
-  // bar surface
-  ZFillRR(D, FBarRect.Left, FBarRect.Top, FBarRect.Right - FBarRect.Left,
-    FBarRect.Bottom - FBarRect.Top, 12, ZColA(P.Bg, 0.95));
-  ZStrokeRR(D, FBarRect.Left, FBarRect.Top, FBarRect.Right - FBarRect.Left,
-    FBarRect.Bottom - FBarRect.Top, 12, P.BorderStrong, 1);
+  LP := ZSPalette(False);
+  BarW := FBarRect.Right - FBarRect.Left;
+  BarH := FBarRect.Bottom - FBarRect.Top;
+  // Floating dark glass command bar with brand hairline, matching Z-Snap shell.
+  ZFillRR(D, FBarRect.Left - 2, FBarRect.Top + 2, BarW + 4, BarH + 5, 15,
+    ZColA(DEColor(0, 0, 0, 1), 0.30));
+  ZFillRR(D, FBarRect.Left, FBarRect.Top, BarW, BarH, 12, ZColA(P.TopBar, 0.97));
+  ZStrokeRR(D, FBarRect.Left + 0.5, FBarRect.Top + 0.5, BarW - 1, BarH - 1, 12,
+    P.BorderStrong, 1);
+  ZFillGradH(D, FBarRect.Left + 12, FBarRect.Top + 2, BarW - 24, 2, P.Accent, P.Violet);
 
   for I := 0 to FBarCount - 1 do
     begin
@@ -1355,7 +1369,7 @@ begin
         begin
           // separator
           R := FBar[I].R;
-          ZBox(D, R.Left + 1, R.Top + 2, 1, R.Bottom - R.Top - 4, P.BorderStrong);
+          ZBox(D, R.Left + 1, R.Top + 2, 1, R.Bottom - R.Top - 4, P.Border);
           Continue;
         end;
       R := FBar[I].R;
@@ -1369,78 +1383,90 @@ begin
           Active := FSizeIdx = Cmd - CMD_SIZE_BASE;
       if Cmd = CMD_ANIM then
         begin
-          // animated GIF recording pill: warm red so it stands apart from copy
-          Col := ZHex('#E5484D');
-          if Hover then Col := ZHex('#F26368');
-          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col);
+          // animated GIF pill: deep red -> warm violet, white label
+          if Hover then
+            begin Col := ZColMix(LP.Danger, DEColor(1, 1, 1, 1), 0.12); Col2 := ZColMix(LP.Violet, DEColor(1, 1, 1, 1), 0.08); end
+          else
+            begin Col := LP.Danger; Col2 := ZColMix(LP.Danger, LP.Violet, 0.35); end;
+          ZFillRRGradH(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col, Col2);
           ZDrawIcon(D, icGif, R.Left + 17, (R.Top + R.Bottom) / 2, 15,
-            DEColor(1, 1, 1, 1), 1.7);
+            DEColor(1, 1, 1, 1), 1.9);
           ZTextL(D, FText, '动图', 12.5, R.Left + 29, (R.Top + R.Bottom) / 2 - 8.5,
-            DEColor(1, 1, 1, 1));
+            DEColor(1, 1, 1, 1), True);
           Continue;
         end;
       if Cmd = CMD_VIDEO then
         begin
-          // video recording pill: blue so it pairs visually with the red GIF pill
-          Col := ZHex('#2F6FED');
-          if Hover then Col := ZHex('#4C86F5');
-          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col);
+          // video recording pill: teal -> cobalt
+          if Hover then
+            begin Col := ZColMix(LP.Accent2, DEColor(1, 1, 1, 1), 0.12); Col2 := ZColMix(LP.Info, DEColor(1, 1, 1, 1), 0.10); end
+          else
+            begin Col := LP.Accent2; Col2 := LP.Info; end;
+          ZFillRRGradH(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col, Col2);
           ZDrawIcon(D, icVideo, R.Left + 17, (R.Top + R.Bottom) / 2, 15,
-            DEColor(1, 1, 1, 1), 1.7);
+            DEColor(1, 1, 1, 1), 1.9);
           ZTextL(D, FText, '视频', 12.5, R.Left + 29, (R.Top + R.Bottom) / 2 - 8.5,
-            DEColor(1, 1, 1, 1));
+            DEColor(1, 1, 1, 1), True);
           Continue;
         end;
       if Cmd = CMD_EDIT then
         begin
-          // external PaintFE deep-edit pill: violet to separate it from capture actions
-          Col := ZHex('#6E56CF');
-          if Hover then Col := ZHex('#846FDD');
-          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col);
+          // external PaintFE deep-edit pill: violet -> indigo
+          if Hover then
+            begin Col := ZColMix(LP.Violet, DEColor(1, 1, 1, 1), 0.12); Col2 := ZColMix(LP.Accent, DEColor(1, 1, 1, 1), 0.10); end
+          else
+            begin Col := LP.Violet; Col2 := LP.Accent; end;
+          ZFillRRGradH(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col, Col2);
           ZDrawIcon(D, icExternal, R.Left + 17, (R.Top + R.Bottom) / 2, 15,
-            DEColor(1, 1, 1, 1), 1.7);
+            DEColor(1, 1, 1, 1), 1.9);
           ZTextL(D, FText, '编辑', 12.5, R.Left + 29, (R.Top + R.Bottom) / 2 - 8.5,
-            DEColor(1, 1, 1, 1));
+            DEColor(1, 1, 1, 1), True);
           Continue;
         end;
       if Cmd = CMD_COPY then
         begin
-          // primary action pill
-          Col := P.Accent;
-          if Hover then Col := P.AccentHover;
-          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col);
+          // primary action pill: indigo -> violet gradient
+          if Hover then
+            begin Col := ZColMix(LP.Accent, DEColor(1, 1, 1, 1), 0.10); Col2 := ZColMix(LP.Violet, DEColor(1, 1, 1, 1), 0.10); end
+          else
+            begin Col := LP.Accent; Col2 := LP.Violet; end;
+          ZFillRRGradH(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 9, Col, Col2);
           ZDrawIcon(D, icCopy, R.Left + 18, (R.Top + R.Bottom) / 2, 15,
-            DEColor(1, 1, 1, 1), 1.7);
+            DEColor(1, 1, 1, 1), 1.9);
           ZTextL(D, FText, '复制', 12.5, R.Left + 30, (R.Top + R.Bottom) / 2 - 8.5,
-            DEColor(1, 1, 1, 1));
+            DEColor(1, 1, 1, 1), True);
           Continue;
         end;
 
       if Active then
-          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 8, P.AccentSoft)
+        begin
+          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 8, P.AccentSoft);
+          ZStrokeRR(D, R.Left + 0.5, R.Top + 0.5, R.Right - R.Left - 1,
+            R.Bottom - R.Top - 1, 8, ZColA(P.Accent, 0.55), 1);
+        end
       else if Hover then
-          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 8, P.SurfaceHover);
+          ZFillRR(D, R.Left, R.Top, R.Right - R.Left, R.Bottom - R.Top, 8, P.Hover);
 
       CX := (R.Left + R.Right) / 2;
       CY := (R.Top + R.Bottom) / 2;
 
       if (Cmd >= CMD_TOOL_BASE) and (Cmd < CMD_TOOL_BASE + 9) then
         begin
-          Col := DEColor(1, 1, 1, 0.88);
+          Col := P.Text;
           if Active then Col := P.Accent;
-          ZDrawIcon(D, FBar[I].Icon, CX, CY, 18, Col, 1.8);
+          ZDrawIcon(D, FBar[I].Icon, CX, CY, 18, Col, 2.0);
         end
       else if (Cmd = CMD_UNDO) then
         begin
-          if FUndoCount > 0 then Col := DEColor(1, 1, 1, 0.88)
-          else Col := DEColor(1, 1, 1, 0.28);
-          ZDrawIcon(D, icUndo, CX, CY, 18, Col, 1.8);
+          if FUndoCount > 0 then Col := P.Text
+          else Col := ZColA(P.TextFaint, 0.45);
+          ZDrawIcon(D, icUndo, CX, CY, 18, Col, 2.0);
         end
       else if (Cmd = CMD_REDO) then
         begin
-          if FRedoCount > 0 then Col := DEColor(1, 1, 1, 0.88)
-          else Col := DEColor(1, 1, 1, 0.28);
-          ZDrawIcon(D, icRedo, CX, CY, 18, Col, 1.8);
+          if FRedoCount > 0 then Col := P.Text
+          else Col := ZColA(P.TextFaint, 0.45);
+          ZDrawIcon(D, icRedo, CX, CY, 18, Col, 2.0);
         end
       else if (Cmd >= CMD_COLOR_BASE) and (Cmd < CMD_COLOR_BASE + 6) then
         begin
@@ -1449,22 +1475,20 @@ begin
           if Active then
               ZCircleStroke(D, CX, CY, 10.5, P.Accent, 2.0)
           else
-              ZCircleStroke(D, CX, CY, 9.5, ZColA(DEColor(0, 0, 0, 1), 0.35), 1.0);
+              ZCircleStroke(D, CX, CY, 9.5, ZColA(P.BorderStrong, 1), 1.0);
         end
       else if (Cmd >= CMD_SIZE_BASE) and (Cmd < CMD_SIZE_BASE + 3) then
         begin
           Tool := Cmd - CMD_SIZE_BASE;
-          ZCircleFill(D, CX, CY, 2.5 + Tool * 2.2,
-            ZColA(DEColor(1, 1, 1, 1), 0.92));
+          ZCircleFill(D, CX, CY, 2.5 + Tool * 2.2, P.Text);
           if Active then
               ZCircleStroke(D, CX, CY, 10.5, P.Accent, 2.0);
         end
       else
         begin
-          Col := DEColor(1, 1, 1, 0.86);
-          if Cmd = CMD_CANCEL then Col := ZColA(P.Danger, 1);
-          if Cmd = CMD_COPY then Col := P.Accent;
-          ZDrawIcon(D, FBar[I].Icon, CX, CY, 18, Col, 1.8);
+          Col := P.TextMuted;
+          if Cmd = CMD_CANCEL then Col := P.Danger;
+          ZDrawIcon(D, FBar[I].Icon, CX, CY, 18, Col, 2.0);
         end;
     end;
 end;

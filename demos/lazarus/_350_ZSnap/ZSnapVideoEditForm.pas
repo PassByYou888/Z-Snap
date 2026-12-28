@@ -132,10 +132,13 @@ begin
 end;
 
 procedure TZSnapVideoEditForm.FormCreate(Sender: TObject);
+var
+  S: TSnapSettings;
 begin
   FText := TGDITextRenderer.Create('Microsoft YaHei UI');
   FPresenter := TDrawEngineLCLImage.Create(Surface);
-  FPal := ZSPalette(True);
+  S := SnapSettingsLoad;
+  FPal := ZSPalette(S.ThemeOpt = tmDark);
   DoubleBuffered := True;
   KeyPreview := True;
   FPreviewSrc := nil;
@@ -298,28 +301,40 @@ end;
 procedure TZSnapVideoEditForm.PaintButton(D: TDrawEngine; ACmd: Integer; X, Y,
   W, H: Integer; const CaptionText: string; Primary, Disabled: Boolean);
 var
-  Col, TxtCol: TDEColor;
+  Col, Col2, TxtCol: TDEColor;
+  Hov: Boolean;
 begin
+  Hov := (not Disabled) and Hover(ACmd);
   if Disabled then
     begin
-      ZFillRR(D, X, Y, W, H, 9, FPal.SurfaceAlt);
-      ZTextC(D, FText, CaptionText, 12, X, Y, W, H, FPal.TextFaint);
+      ZFillRR(D, X, Y, W, H, 10, FPal.SurfaceAlt);
+      ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 10, FPal.Border, 1);
+      ZTextC(D, FText, CaptionText, 12, X, Y, W, H, FPal.TextFaint, True);
     end
   else if Primary then
     begin
-      Col := FPal.Accent;
-      if Hover(ACmd) then Col := FPal.AccentHover;
-      ZFillRR(D, X, Y, W, H, 9, Col);
+      if Hov then
+        begin Col := FPal.AccentHover; Col2 := ZColMix(FPal.Violet, FPal.AccentInk, 0.08); end
+      else
+        begin Col := FPal.Accent; Col2 := FPal.Violet; end;
+      ZFillRR(D, X - 1, Y, W + 2, H + 2, 12, ZColA(FPal.Glow, 0.20));
+      ZFillRRGradH(D, X, Y, W, H, 10, Col, Col2);
       TxtCol := FPal.AccentInk;
-      ZTextC(D, FText, CaptionText, 12.5, X, Y, W, H, TxtCol);
+      ZTextC(D, FText, CaptionText, 12.5, X, Y, W, H, TxtCol, True);
     end
   else
     begin
-      Col := FPal.SurfaceAlt;
-      if Hover(ACmd) then Col := FPal.SurfaceHover;
-      ZFillRR(D, X, Y, W, H, 9, Col);
-      ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 9, FPal.Border, 1);
-      ZTextC(D, FText, CaptionText, 12, X, Y, W, H, FPal.Text);
+      if Hov then
+        begin
+          ZFillRR(D, X, Y, W, H, 10, FPal.Hover);
+          ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 10, FPal.BorderStrong, 1);
+        end
+      else
+        begin
+          ZFillRR(D, X, Y, W, H, 10, FPal.Surface);
+          ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 10, FPal.Border, 1);
+        end;
+      ZTextC(D, FText, CaptionText, 12, X, Y, W, H, FPal.Text, True);
     end;
   if not Disabled then AddHot(ACmd, X, Y, W, H);
 end;
@@ -336,16 +351,22 @@ begin
       Cmd := BaseCmd + i;
       if i = ActiveIdx then
         begin
-          ZFillRR(D, X, Y, ChipW, 30, 7, FPal.AccentSoft2);
-          ZStrokeRR(D, X + 0.5, Y + 0.5, ChipW - 1, 29, 7, FPal.Accent, 1.2);
-          ZTextC(D, FText, Captions[i], 11, X, Y, ChipW, 30, FPal.Accent);
+          ZFillRR(D, X, Y, ChipW, 30, 8, FPal.Accent);
+          ZTextC(D, FText, Captions[i], 11.5, X, Y, ChipW, 30, FPal.AccentInk, True);
         end
       else
         begin
-          if Hover(Cmd) then ZFillRR(D, X, Y, ChipW, 30, 7, FPal.SurfaceHover)
-          else ZFillRR(D, X, Y, ChipW, 30, 7, FPal.SurfaceAlt);
-          ZStrokeRR(D, X + 0.5, Y + 0.5, ChipW - 1, 29, 7, FPal.Border, 1);
-          ZTextC(D, FText, Captions[i], 11, X, Y, ChipW, 30, FPal.Text);
+          if Hover(Cmd) then
+            begin
+              ZFillRR(D, X, Y, ChipW, 30, 8, FPal.Hover);
+              ZStrokeRR(D, X + 0.5, Y + 0.5, ChipW - 1, 29, 8, FPal.BorderStrong, 1);
+            end
+          else
+            begin
+              ZFillRR(D, X, Y, ChipW, 30, 8, FPal.Surface2);
+              ZStrokeRR(D, X + 0.5, Y + 0.5, ChipW - 1, 29, 8, FPal.Border, 1);
+            end;
+          ZTextC(D, FText, Captions[i], 11.5, X, Y, ChipW, 30, FPal.Text);
         end;
       AddHot(Cmd, X, Y, ChipW, 30);
       X := X + ChipW + 6;
@@ -353,44 +374,64 @@ begin
 end;
 
 procedure TZSnapVideoEditForm.PaintEditor(D: TDrawEngine);
+const
+  C_CANVAS_BG = '#05080F';
 var
-  W, H, I, OutW, OutH, SelW, X0, X1, TrackY, TrackH, Px, Py: Integer;
+  W, H, I, OutW, OutH, SelW, X0, TrackY, TrackH, Px, Py: Integer;
   Caps: array[0..4] of string;
   Cmd: Integer;
   DestR, SrcR: TDERect;
-  Ratio, SX, EX, CX: Double;
+  Ratio, SX, EX, CX, FooterY, SelSpan: Double;
   TrimDur: Integer;
-  PreviewText: string;
+  PreviewText, MetaText: string;
+  Ink, SubInk: TDEColor;
 begin
   W := Surface.Width;
   H := Surface.Height;
   ClearHots;
   D.FillBox(RectV2(0, 0, W, H), FPal.Bg);
-  ZBox(D, 0, 0, W, 4, FPal.Accent);
 
-  // header
-  ZDrawIcon(D, icVideo, 42, 36, 22, FPal.Accent, 1.8);
-  ZTextL(D, FText, '视频编辑', 17, 62, 20, FPal.Text);
-  ZTextL(D, FText, ExtractFileName(FInput), 11.5, 62, 44, FPal.TextMuted);
+  // ---- Flux command header (64px)
+  ZBox(D, 0, 0, W, 64, FPal.TopBar);
+  ZBox(D, 0, 63, W, 1, FPal.Border);
+  ZFillGradH(D, 0, 0, W, 3, FPal.Accent, FPal.Accent2);
+  ZFillRR(D, 21, 11, 44, 44, 14, ZColA(FPal.Glow, 0.22));
+  ZFillRRGradH(D, 24, 13, 38, 38, 12, FPal.Accent, FPal.Violet);
+  ZDrawIcon(D, icVideo, 43, 32, 20, FPal.AccentInk, 2.0);
+  ZTextL(D, FText, '视频编辑', 17, 72, 12, FPal.Text, True);
+  D.PushClip(RectV2(72, 34, W - 140, 58));
+  ZTextL(D, FText, ExtractFileName(FInput), 11.5, 72, 36, FPal.TextMuted);
+  D.PopClip;
   // close button
   if Hover(CMD_CLOSE) then
-      ZFillRR(D, W - 54, 20, 34, 34, 9, FPal.SurfaceHover)
+    begin
+      ZFillRR(D, W - 52, 15, 34, 34, 10, FPal.DangerSoft);
+      ZDrawIcon(D, icClose, W - 35, 32, 16, FPal.Danger, 1.9);
+    end
   else
-      ZFillRR(D, W - 54, 20, 34, 34, 9, FPal.Surface);
-  ZDrawIcon(D, icClose, W - 37, 37, 16, FPal.TextMuted, 1.8);
-  AddHot(CMD_CLOSE, W - 54, 20, 34, 34);
+    begin
+      ZFillRR(D, W - 52, 15, 34, 34, 10, FPal.Surface2);
+      ZStrokeRR(D, W - 51.5, 15.5, 33, 33, 10, FPal.Border, 1);
+      ZDrawIcon(D, icClose, W - 35, 32, 16, FPal.TextMuted, 1.9);
+    end;
+  AddHot(CMD_CLOSE, W - 52, 15, 34, 34);
 
   if FErrorText <> '' then
     begin
-      ZTextC(D, FText, '无法打开视频：' + FErrorText, 13, 0, 280, W, 40, FPal.Danger);
-      PaintButton(D, CMD_CLOSE, W div 2 - 60, 350, 120, 38, '关闭', True, False);
+      ZFillRR(D, 180, 210, W - 360, 190, 16, FPal.Surface);
+      ZStrokeRR(D, 180.5, 210.5, W - 361, 189, 16, FPal.Border, 1);
+      ZCircleFill(D, W div 2, 264, 24, FPal.WarningSoft);
+      ZDrawIcon(D, icVideo, W div 2, 264, 24, FPal.Warning, 2.0);
+      ZTextC(D, FText, '无法打开视频', 17, 0, 296, W, 30, FPal.Text, True);
+      ZTextC(D, FText, FErrorText, 12, 200, 330, W - 400, 26, FPal.TextMuted);
+      PaintButton(D, CMD_CLOSE, W div 2 - 60, 364, 120, 38, '关闭', True, False);
       Exit;
     end;
 
-  // ---- preview card
-  ZFillRR(D, C_PREVIEW_X, C_PREVIEW_Y, C_PREVIEW_W, C_PREVIEW_H, 12, ZHex('#05080F'));
+  // ---- preview card (dark canvas in both themes)
+  ZFillRR(D, C_PREVIEW_X, C_PREVIEW_Y, C_PREVIEW_W, C_PREVIEW_H, 14, ZHex(C_CANVAS_BG));
   ZStrokeRR(D, C_PREVIEW_X + 0.5, C_PREVIEW_Y + 0.5, C_PREVIEW_W - 1, C_PREVIEW_H - 1,
-    12, FPal.Border, 1);
+    14, FPal.Border, 1);
   if FPreview <> nil then
     begin
       Px := C_PREVIEW_X + Max(12, (C_PREVIEW_W - FPreview.Width) div 2);
@@ -404,119 +445,136 @@ begin
     end
   else if FPreviewErr <> '' then
     ZTextC(D, FText, '预览不可用：' + FPreviewErr, 12, C_PREVIEW_X, C_PREVIEW_Y,
-      C_PREVIEW_W, C_PREVIEW_H, FPal.TextFaint)
+      C_PREVIEW_W, C_PREVIEW_H, ZColA(DEColor(1, 1, 1, 1), 0.62), True)
   else
     ZTextC(D, FText, '正在加载预览…', 12, C_PREVIEW_X, C_PREVIEW_Y,
-      C_PREVIEW_W, C_PREVIEW_H, FPal.TextFaint);
+      C_PREVIEW_W, C_PREVIEW_H, ZColA(DEColor(1, 1, 1, 1), 0.62), True);
 
-  // preview chips
-  ZFillRR(D, C_PREVIEW_X + 12, C_PREVIEW_Y + 12, 178, 28, 8, ZColA(ZHex('#05080F'), 0.72));
+  // preview chips (fixed light ink on dark canvas)
+  Ink := DEColor(1, 1, 1, 0.92);
+  SubInk := DEColor(1, 1, 1, 0.64);
+  ZFillRR(D, C_PREVIEW_X + 12, C_PREVIEW_Y + 12, 196, 28, 9,
+    ZColA(ZHex(C_CANVAS_BG), 0.78));
+  ZStrokeRR(D, C_PREVIEW_X + 12.5, C_PREVIEW_Y + 12.5, 195, 27, 9,
+    ZColA(DEColor(1, 1, 1, 1), 0.14), 1);
   ZTextC(D, FText, Format('预览 · %s / %s', [FmtMs(FPlayheadMs), FmtMs(FInfo.DurationMs)]),
-    11, C_PREVIEW_X + 12, C_PREVIEW_Y + 12, 178, 28, FPal.Text);
+    11, C_PREVIEW_X + 12, C_PREVIEW_Y + 12, 196, 28, Ink, True);
   PreviewText := Format('%d×%d · %d fps · %s', [FInfo.Width, FInfo.Height,
     FInfo.FPS, SnapVideoCodecLabel(FInfo.VideoCodec)]);
-  ZFillRR(D, C_PREVIEW_X + C_PREVIEW_W - 218, C_PREVIEW_Y + 12, 206, 28, 8,
-    ZColA(ZHex('#05080F'), 0.72));
-  ZTextC(D, FText, PreviewText, 11, C_PREVIEW_X + C_PREVIEW_W - 218,
-    C_PREVIEW_Y + 12, 206, 28, FPal.TextMuted);
+  ZFillRR(D, C_PREVIEW_X + C_PREVIEW_W - 226, C_PREVIEW_Y + 12, 214, 28, 9,
+    ZColA(ZHex(C_CANVAS_BG), 0.78));
+  ZStrokeRR(D, C_PREVIEW_X + C_PREVIEW_W - 225.5, C_PREVIEW_Y + 12.5, 213, 27, 9,
+    ZColA(DEColor(1, 1, 1, 1), 0.14), 1);
+  ZTextC(D, FText, PreviewText, 11, C_PREVIEW_X + C_PREVIEW_W - 226,
+    C_PREVIEW_Y + 12, 214, 28, SubInk, True);
 
   // ---- inspector panel
-  ZFillRR(D, C_PANEL_X, C_PANEL_Y, C_PANEL_W, C_PANEL_H, 12, FPal.Surface);
+  ZFillRR(D, C_PANEL_X, C_PANEL_Y, C_PANEL_W, C_PANEL_H, 14, FPal.Surface);
   ZStrokeRR(D, C_PANEL_X + 0.5, C_PANEL_Y + 0.5, C_PANEL_W - 1, C_PANEL_H - 1,
-    12, FPal.Border, 1);
-  ZTextL(D, FText, '输出参数', 13.5, C_PANEL_X + 16, C_PANEL_Y + 12, FPal.Text);
+    14, FPal.Border, 1);
+  ZFillRRGradH(D, C_PANEL_X + 14, C_PANEL_Y + 10, 28, 28, 8, FPal.Accent, FPal.Violet);
+  ZDrawIcon(D, icSettings, C_PANEL_X + 28, C_PANEL_Y + 24, 15, FPal.AccentInk, 1.9);
+  ZTextL(D, FText, '输出参数', 13.5, C_PANEL_X + 50, C_PANEL_Y + 15, FPal.Text, True);
+  ZBox(D, C_PANEL_X + 16, C_PANEL_Y + 46, C_PANEL_W - 32, 1, FPal.Border);
 
-  // codec + container in one row pair
-  ZTextC(D, FText, '编码', 11.5, C_PANEL_X + 16, C_PANEL_Y + 44, 60, 30, FPal.TextMuted);
-  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 44, ['H.264', 'H.265'],
+  // codec + container
+  ZTextL(D, FText, '编码', 11.5, C_PANEL_X + 16, C_PANEL_Y + 61, FPal.TextMuted);
+  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 54, ['H.264', 'H.265'],
     CMD_CODEC_BASE, Ord(FOpt.Codec), 84);
-  ZTextC(D, FText, '封装', 11.5, C_PANEL_X + 16, C_PANEL_Y + 84, 60, 30, FPal.TextMuted);
-  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 84, ['MP4', 'MKV'],
+  ZTextL(D, FText, '封装', 11.5, C_PANEL_X + 16, C_PANEL_Y + 101, FPal.TextMuted);
+  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 94, ['MP4', 'MKV'],
     CMD_CONTAINER_BASE, Ord(FOpt.Container), 84);
 
   // rotation
-  ZTextC(D, FText, '旋转', 11.5, C_PANEL_X + 16, C_PANEL_Y + 124, 60, 30, FPal.TextMuted);
-  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 124, ['0°', '90°', '180°', '270°'],
+  ZTextL(D, FText, '旋转', 11.5, C_PANEL_X + 16, C_PANEL_Y + 141, FPal.TextMuted);
+  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 134, ['0°', '90°', '180°', '270°'],
     CMD_ROTATE_BASE, FOpt.Rotation div 90, 48);
 
   // size
-  ZTextC(D, FText, '尺寸', 11.5, C_PANEL_X + 16, C_PANEL_Y + 164, 60, 30, FPal.TextMuted);
-  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 164, Sizes, CMD_SIZE_BASE, FSizePreset, 62);
+  ZTextL(D, FText, '尺寸', 11.5, C_PANEL_X + 16, C_PANEL_Y + 181, FPal.TextMuted);
+  PaintChips(D, C_PANEL_X + 78, C_PANEL_Y + 174, Sizes, CMD_SIZE_BASE, FSizePreset, 62);
   GetTargetSize(OutW, OutH);
-  ZTextR(D, FText, Format('%d×%d', [OutW, OutH]), 10.5, C_PANEL_X + C_PANEL_W - 130,
-    C_PANEL_Y + 194, 116, 22, FPal.TextFaint);
+  ZTextR(D, FText, Format('%d × %d px', [OutW, OutH]), 10.5, C_PANEL_X + C_PANEL_W - 154,
+    C_PANEL_Y + 206, 138, 20, FPal.TextMuted, True);
 
   // bitrate
-  ZTextC(D, FText, '码率', 11.5, C_PANEL_X + 16, C_PANEL_Y + 220, 60, 30, FPal.TextMuted);
-  for I := 0 to 4 do
-    if I = 0 then Caps[I] := '2M'
-    else if I = 1 then Caps[I] := '5M'
-    else if I = 2 then Caps[I] := '8M'
-    else if I = 3 then Caps[I] := '12M'
-    else Caps[I] := '20M';
+  ZTextL(D, FText, '码率', 11.5, C_PANEL_X + 16, C_PANEL_Y + 235, FPal.TextMuted);
   Caps[0] := '2M'; Caps[1] := '5M'; Caps[2] := '8M'; Caps[3] := '12M'; Caps[4] := '20M';
-  Cmd := CMD_BITRATE_BASE;
   X0 := C_PANEL_X + 78;
   for I := 0 to 4 do
     begin
+      Cmd := CMD_BITRATE_BASE + I;
       if FOpt.BitrateKbps = Bitrates[I] then
         begin
-          ZFillRR(D, X0, C_PANEL_Y + 220, 37, 30, 7, FPal.AccentSoft2);
-          ZStrokeRR(D, X0 + 0.5, C_PANEL_Y + 220.5, 36, 29, 7, FPal.Accent, 1.2);
-          ZTextC(D, FText, Caps[I], 10.5, X0, C_PANEL_Y + 220, 37, 30, FPal.Accent);
+          ZFillRR(D, X0, C_PANEL_Y + 228, 37, 30, 8, FPal.Accent);
+          ZTextC(D, FText, Caps[I], 10.5, X0, C_PANEL_Y + 228, 37, 30, FPal.AccentInk, True);
         end
       else
         begin
-          if Hover(Cmd + I) then ZFillRR(D, X0, C_PANEL_Y + 220, 37, 30, 7, FPal.SurfaceHover)
-          else ZFillRR(D, X0, C_PANEL_Y + 220, 37, 30, 7, FPal.SurfaceAlt);
-          ZStrokeRR(D, X0 + 0.5, C_PANEL_Y + 220.5, 36, 29, 7, FPal.Border, 1);
-          ZTextC(D, FText, Caps[I], 10.5, X0, C_PANEL_Y + 220, 37, 30, FPal.Text);
+          if Hover(Cmd) then
+            begin
+              ZFillRR(D, X0, C_PANEL_Y + 228, 37, 30, 8, FPal.Hover);
+              ZStrokeRR(D, X0 + 0.5, C_PANEL_Y + 228.5, 36, 29, 8, FPal.BorderStrong, 1);
+            end
+          else
+            begin
+              ZFillRR(D, X0, C_PANEL_Y + 228, 37, 30, 8, FPal.Surface2);
+              ZStrokeRR(D, X0 + 0.5, C_PANEL_Y + 228.5, 36, 29, 8, FPal.Border, 1);
+            end;
+          ZTextC(D, FText, Caps[I], 10.5, X0, C_PANEL_Y + 228, 37, 30, FPal.Text);
         end;
-      AddHot(Cmd + I, X0, C_PANEL_Y + 220, 37, 30);
+      AddHot(Cmd, X0, C_PANEL_Y + 228, 37, 30);
       X0 := X0 + 43;
     end;
 
   // audio toggle
-  ZTextC(D, FText, '声音', 11.5, C_PANEL_X + 16, C_PANEL_Y + 264, 60, 30, FPal.TextMuted);
+  ZTextL(D, FText, '声音', 11.5, C_PANEL_X + 16, C_PANEL_Y + 277, FPal.TextMuted);
   if FOpt.AudioEnabled then
     begin
-      ZFillRR(D, C_PANEL_X + 78, C_PANEL_Y + 267, 46, 24, 12, FPal.Accent);
-      ZCircleFill(D, C_PANEL_X + 78 + 35, C_PANEL_Y + 279, 8, ZHex('#FFFFFF'));
+      ZFillRRGradH(D, C_PANEL_X + 78, C_PANEL_Y + 271, 46, 24, 12, FPal.Accent, FPal.Violet);
+      ZCircleFill(D, C_PANEL_X + 78 + 34, C_PANEL_Y + 283, 8, FPal.Surface);
+      ZCircleStroke(D, C_PANEL_X + 78 + 34, C_PANEL_Y + 283, 8,
+        ZColA(FPal.Shadow, 0.55), 1);
     end
   else
     begin
-      ZFillRR(D, C_PANEL_X + 78, C_PANEL_Y + 267, 46, 24, 12, FPal.SurfaceAlt);
-      ZStrokeRR(D, C_PANEL_X + 78.5, C_PANEL_Y + 267.5, 45, 23, 12, FPal.Border, 1);
-      ZCircleFill(D, C_PANEL_X + 78 + 12, C_PANEL_Y + 279, 7.5, FPal.TextMuted);
+      ZFillRR(D, C_PANEL_X + 78, C_PANEL_Y + 271, 46, 24, 12, FPal.SurfaceAlt);
+      ZStrokeRR(D, C_PANEL_X + 78.5, C_PANEL_Y + 271.5, 45, 23, 12, FPal.BorderStrong, 1);
+      ZCircleFill(D, C_PANEL_X + 78 + 12, C_PANEL_Y + 283, 7.5, FPal.TextMuted);
     end;
-  AddHot(CMD_AUDIO, C_PANEL_X + 74, C_PANEL_Y + 262, 60, 34);
+  AddHot(CMD_AUDIO, C_PANEL_X + 74, C_PANEL_Y + 266, 60, 34);
   if FInfo.HasAudio then
-    ZTextL(D, FText, '系统声音 · AAC', 11.5, C_PANEL_X + 136, C_PANEL_Y + 268, FPal.Text)
+    ZTextL(D, FText, '系统声音 · AAC', 11.5, C_PANEL_X + 136, C_PANEL_Y + 276, FPal.Text, True)
   else
-    ZTextL(D, FText, '输入没有音轨', 11.5, C_PANEL_X + 136, C_PANEL_Y + 268, FPal.TextFaint);
+    ZTextL(D, FText, '输入没有音轨', 11.5, C_PANEL_X + 136, C_PANEL_Y + 276, FPal.TextFaint);
 
   // info footer inside panel
   ZBox(D, C_PANEL_X + 16, C_PANEL_Y + 310, C_PANEL_W - 32, 1, FPal.Border);
-  ZTextL(D, FText, '纯 Pascal H.264/H.265 重编码 · Z.MediaKit 封装', 10.5,
-    C_PANEL_X + 16, C_PANEL_Y + 322, FPal.TextFaint);
+  ZTextL(D, FText, '纯 Pascal H.264 / H.265 重编码 · Z.MediaKit 封装', 10.5,
+    C_PANEL_X + 16, C_PANEL_Y + 321, FPal.TextFaint);
   if FNote <> '' then
     begin
-      D.PushClip(RectV2(C_PANEL_X + 14, C_PANEL_Y + 236, C_PANEL_X + C_PANEL_W - 10, C_PANEL_Y + C_PANEL_H - 4));
-      ZTextL(D, FText, '提示：' + FNote, 10.5, C_PANEL_X + 16, C_PANEL_Y + 342, FPal.Warning);
+      D.PushClip(RectV2(C_PANEL_X + 14, C_PANEL_Y + 334, C_PANEL_X + C_PANEL_W - 10, C_PANEL_Y + C_PANEL_H - 4));
+      ZTextL(D, FText, '提示：' + FNote, 10.5, C_PANEL_X + 16, C_PANEL_Y + 340, FPal.Warning);
       D.PopClip;
     end;
 
   // ---- timeline card
-  ZFillRR(D, C_TIMELINE_X, C_TIMELINE_Y, C_TIMELINE_W, C_TIMELINE_H, 12, FPal.Surface);
+  ZFillRR(D, C_TIMELINE_X, C_TIMELINE_Y, C_TIMELINE_W, C_TIMELINE_H, 14, FPal.Surface);
   ZStrokeRR(D, C_TIMELINE_X + 0.5, C_TIMELINE_Y + 0.5, C_TIMELINE_W - 1,
-    C_TIMELINE_H - 1, 12, FPal.Border, 1);
-  ZTextL(D, FText, '时间线', 13.5, C_TIMELINE_X + 18, C_TIMELINE_Y + 12, FPal.Text);
+    C_TIMELINE_H - 1, 14, FPal.Border, 1);
+  ZFillRRGradH(D, C_TIMELINE_X + 14, C_TIMELINE_Y + 10, 28, 28, 8, FPal.Accent, FPal.Accent2);
+  ZDrawIcon(D, icClock, C_TIMELINE_X + 28, C_TIMELINE_Y + 24, 15, FPal.AccentInk, 1.9);
+  ZTextL(D, FText, '时间线', 14, C_TIMELINE_X + 50, C_TIMELINE_Y + 15, FPal.Text, True);
   SelW := Max(0, FOpt.TrimEndMs - FOpt.TrimStartMs);
   TrimDur := FInfo.DurationMs;
   if TrimDur <= 0 then TrimDur := 1;
   ZTextL(D, FText, Format('%s – %s / %s · 选中 %.1f 秒', [
     FmtMs(FOpt.TrimStartMs), FmtMs(FOpt.TrimEndMs), FmtMs(FInfo.DurationMs),
-    SelW / 1000.0]), 11, C_TIMELINE_X + 86, C_TIMELINE_Y + 15, FPal.TextMuted);
+    SelW / 1000.0]), 11.5, C_TIMELINE_X + 112, C_TIMELINE_Y + 18, FPal.TextMuted);
+  MetaText := SnapVideoCodecLabel(FOpt.Codec) + ' · ' + Copy(UpperCase(SnapVideoContainerExt(FOpt.Container)), 2, 8);
+  ZTextR(D, FText, MetaText, 11.5, C_TIMELINE_X + C_TIMELINE_W - 180,
+    C_TIMELINE_Y + 18, 162, 18, FPal.TextMuted, True);
 
   FTrackRect := Types.Rect(C_TIMELINE_X + 26, C_TIMELINE_Y + 52,
     C_TIMELINE_X + C_TIMELINE_W - 26, C_TIMELINE_Y + 52 + 50);
@@ -524,6 +582,8 @@ begin
   TrackH := FTrackRect.Bottom - FTrackRect.Top;
   ZFillRR(D, FTrackRect.Left, TrackY, FTrackRect.Right - FTrackRect.Left, TrackH, 9,
     FPal.SurfaceAlt);
+  ZStrokeRR(D, FTrackRect.Left + 0.5, TrackY + 0.5, FTrackRect.Right - FTrackRect.Left - 1,
+    TrackH - 1, 9, FPal.Border, 1);
   Ratio := (FTrackRect.Right - FTrackRect.Left) / TrimDur;
 
   // tick marks every second
@@ -531,57 +591,69 @@ begin
   while I * 1000 <= TrimDur do
     begin
       CX := FTrackRect.Left + I * 1000 * Ratio;
-      ZBox(D, CX, TrackY + TrackH - 8, 1, 6, FPal.Border);
+      ZBox(D, CX, TrackY + TrackH - 9, 1, 7, FPal.BorderStrong);
       Inc(I);
     end;
 
   SX := FTrackRect.Left + Max(0, Min(TrimDur, FOpt.TrimStartMs)) * Ratio;
   EX := FTrackRect.Left + Max(0, Min(TrimDur, FOpt.TrimEndMs)) * Ratio;
   if EX <= SX + 2 then EX := SX + 2;
-  ZFillRR(D, SX, TrackY + 6, EX - SX, TrackH - 12, 6, FPal.AccentSoft2);
-  ZBox(D, SX, TrackY + 26, EX - SX, 2, FPal.Accent);
+  ZFillRR(D, SX, TrackY + 6, EX - SX, TrackH - 12, 7, FPal.AccentSoft);
+  ZStrokeRR(D, SX + 0.5, TrackY + 6.5, EX - SX - 1, TrackH - 13, 7,
+    ZColA(FPal.Accent, 0.45), 1);
+  SelSpan := EX - SX - 4;
+  if SelSpan < 1 then SelSpan := 1;
+  ZFillRRGradH(D, SX + 2, TrackY + 25, SelSpan, 2.5, 1.2,
+    FPal.Accent, FPal.Violet);
 
-  // handles
-  ZFillRR(D, SX - 3, TrackY - 4, 6, TrackH + 8, 3, FPal.Accent);
-  ZFillRR(D, EX - 3, TrackY - 4, 6, TrackH + 8, 3, FPal.Accent);
+  // handles (gradient pills)
+  ZFillRR(D, SX - 4, TrackY - 4, 8, TrackH + 8, 4, ZColA(FPal.Glow, 0.25));
+  ZFillRRGradV(D, SX - 2.5, TrackY - 2, 5, TrackH + 4, 2.5, FPal.Accent, FPal.Violet);
+  ZFillRR(D, EX - 4, TrackY - 4, 8, TrackH + 8, 4, ZColA(FPal.Glow, 0.25));
+  ZFillRRGradV(D, EX - 2.5, TrackY - 2, 5, TrackH + 4, 2.5, FPal.Accent, FPal.Violet);
 
   // playhead
   CX := FTrackRect.Left + Max(0, Min(TrimDur, FPlayheadMs)) * Ratio;
   if CX < FTrackRect.Left then CX := FTrackRect.Left;
   if CX > FTrackRect.Right then CX := FTrackRect.Right;
-  ZBox(D, CX - 1, TrackY - 8, 2, TrackH + 16, ZHex('#FFFFFF'));
-  ZCircleFill(D, CX, TrackY - 8, 4, ZHex('#FFFFFF'));
+  ZFillRR(D, CX - 1, TrackY - 8, 2, TrackH + 16, 1, FPal.Text);
+  ZCircleFill(D, CX, TrackY - 8, 4.5, FPal.Text);
+  ZCircleStroke(D, CX, TrackY - 8, 4.5, FPal.Surface, 1.5);
 
   ZTextL(D, FText, '拖动两端手柄裁剪起止 · 点击轨道定位预览帧 · 支持 H.264 / H.265 与 MP4 / MKV 重新导出',
     10.5, C_TIMELINE_X + 26, C_TIMELINE_Y + 114, FPal.TextFaint);
 
-  // ---- footer buttons
+  // ---- footer bar
+  FooterY := 612;
+  ZBox(D, 0, FooterY, W, 1, FPal.Border);
+  ZBox(D, 0, FooterY + 1, W, H - FooterY - 1, FPal.Surface);
   if FDone then
     begin
-      ZCircleFill(D, 36, 646, 12, FPal.SuccessSoft);
-      ZDrawIcon(D, icCheck, 36, 646, 16, FPal.Success, 2.0);
-      ZTextL(D, FText, '导出完成 · ' + ExtractFileName(FOutFile), 12.5, 56, 636, FPal.Success);
-      PaintButton(D, CMD_SHOTCUT, W - 378, 628, 134, 38, '高级编辑…', False, False);
-      PaintButton(D, CMD_FOLDER, W - 228, 628, 116, 38, '打开文件夹', False, False);
-      PaintButton(D, CMD_CLOSE, W - 100, 628, 76, 38, '完成', True, False);
+      ZCircleFill(D, 38, 648, 13, FPal.SuccessSoft);
+      ZDrawIcon(D, icCheck, 38, 648, 16, FPal.Success, 2.2);
+      ZTextL(D, FText, '导出完成 · ' + ExtractFileName(FOutFile), 12.5, 60, 638, FPal.Success, True);
+      PaintButton(D, CMD_SHOTCUT, W - 378, 629, 134, 38, '高级编辑…', False, False);
+      PaintButton(D, CMD_FOLDER, W - 228, 629, 116, 38, '打开文件夹', False, False);
+      PaintButton(D, CMD_CLOSE, W - 100, 629, 76, 38, '完成', True, False);
     end
   else
     begin
       if FBusy then
         begin
-          ZFillRR(D, 24, 627, W - 310, 8, 4, FPal.SurfaceAlt);
+          ZFillRR(D, 24, 633, W - 310, 8, 4, FPal.SurfaceAlt);
           if FProg > 0 then
-              ZFillRR(D, 24, 627, (W - 310) * FProg / 100.0, 8, 4, FPal.Accent);
-          ZTextL(D, FText, FStatus, 11, 24, 642, FPal.TextMuted);
-          PaintButton(D, CMD_EXPORT, W - 148, 628, 124, 38, '正在导出…', True, True);
+              ZFillRRGradH(D, 24, 633, (W - 310) * FProg / 100.0, 8, 4,
+                FPal.Accent, FPal.Accent2);
+          ZTextL(D, FText, FStatus, 11.5, 24, 650, FPal.TextMuted, True);
+          PaintButton(D, CMD_EXPORT, W - 148, 629, 124, 38, '正在导出…', True, True);
         end
       else
         begin
           ZTextL(D, FText, '裁剪、旋转、改分辨率与码率后直接重新导出；高级编辑交给 Z-Shotcut-LF 多轨剪辑并返回',
-            11, 24, 640, FPal.TextMuted);
-          PaintButton(D, CMD_SHOTCUT, W - 370, 628, 134, 38, '高级编辑…', False, False);
-          PaintButton(D, CMD_CLOSE, W - 220, 628, 84, 38, '关闭', False, False);
-          PaintButton(D, CMD_EXPORT, W - 126, 628, 102, 38, '导出视频', True, False);
+            11.5, 24, 641, FPal.TextMuted);
+          PaintButton(D, CMD_SHOTCUT, W - 370, 629, 134, 38, '高级编辑…', False, False);
+          PaintButton(D, CMD_CLOSE, W - 220, 629, 84, 38, '关闭', False, False);
+          PaintButton(D, CMD_EXPORT, W - 126, 629, 102, 38, '导出视频', True, False);
         end;
     end;
 end;
@@ -723,12 +795,12 @@ begin
   if (Stem <> '') and (Stem[Length(Stem)] = '.') then SetLength(Stem, Length(Stem) - 1);
   Base := IncludeTrailingPathDelimiter(ExtractFileDir(FInput)) + Stem +
     '_edit_' + FormatDateTime('yyyymmdd_hhnnss', Now);
-  OutPath := Base + '.' + Ext;
+  OutPath := Base + Ext;  // Ext already contains the leading dot
   N := 1;
   while FileExists(OutPath) do
     begin
       Inc(N);
-      OutPath := Base + '_' + IntToStr(N) + '.' + Ext;
+      OutPath := Base + '_' + IntToStr(N) + Ext;
     end;
   FOpt.OutputFile := OutPath;
 

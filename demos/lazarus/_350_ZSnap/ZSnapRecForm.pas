@@ -249,36 +249,38 @@ const
   StopCap = '停止并保存  Enter';
   CancelCap = '取消  Esc';
 var
-  W, H, Sec, Cs, Ms: Integer;
+  W, H, Sec, Cs: Integer;
   Opt: TSnapAnimOptions;
   BackText, AudioTag: string;
-  Col, BgBtn: TDEColor;
-  Text: string;
-  ProgW, BarW: Double;
+  Col, Col2, BgBtn: TDEColor;
+  Text, Title: string;
+  ProgW, BarW, TW: Double;
   Pulse: Single;
   E: Int64;
+  LP: TZSPalette;
 begin
   W := Surface.Width;
   H := Surface.Height;
-  D.FillBox(RectV2(0, 0, W, H), FPal.Bg);
-  ZBox(D, 0, 0, W, 3, ZHex('#E5484D'));
+  LP := ZSPalette(False);
+  ZFillGradV(D, 0, 0, W, H, FPal.TopBar, FPal.Bg);
+  ZFillGradH(D, 0, 0, W, 3, FPal.Danger, FPal.Violet);
   ZBorder(D, 0.5, 0.5, W - 1, H - 1, FPal.BorderStrong, 1);
 
-  // rec dot (gentle pulse) + title
+  // rec dot (gentle pulse) + bold title
   Pulse := 0.55 + 0.45 * Abs(Sin(Now * 6.0));
-  ZCircleFill(D, 25, 30, 6.2, ZColA(ZHex('#E5484D'), 0.35));
-  ZCircleFill(D, 25, 30, 4.2, ZColA(ZHex('#F05358'), Pulse));
-  if FVideoRecorder <> nil then
-    ZTextL(D, FText, '正在录制视频', 14.5, 40, 17, FPal.Text)
-  else
-    ZTextL(D, FText, '正在录制动图', 14.5, 40, 17, FPal.Text);
+  ZCircleFill(D, 24, 30, 8.5, ZColA(FPal.Danger, 0.20));
+  ZCircleFill(D, 24, 30, 4.5, ZColA(FPal.Danger, Pulse));
+  if FVideoRecorder <> nil then Title := '正在录制视频'
+  else Title := '正在录制动图';
+  ZTextL(D, FText, Title, 14.5, 40, 17, FPal.Text, True);
+  TW := ZTextW(FText, Title, 14.5, True);
   if FFinishing then
     begin
       if FVideoRecorder <> nil then
-        ZTextL(D, FText, '正在封装 ' + SnapVideoContainerExt(FVideoRecorder.Options.Container) + '…',
-          11.5, 154, 21, FPal.TextMuted)
+        ZTextL(D, FText, '正在封装 ' + Copy(UpperCase(SnapVideoContainerExt(FVideoRecorder.Options.Container)), 2, 8) + '…',
+          11.5, 40 + TW + 12, 21, FPal.TextMuted, True)
       else
-        ZTextL(D, FText, '正在写入 GIF…', 11.5, 154, 21, FPal.TextMuted);
+        ZTextL(D, FText, '正在写入 GIF…', 11.5, 40 + TW + 12, 21, FPal.TextMuted, True);
     end;
 
   if FVideoRecorder <> nil then
@@ -289,13 +291,15 @@ begin
       BackText := '-';
   if BackText = 'DXGI' then
     begin
-      ZFillRR(D, W - 18 - 106, 17, 106, 26, 8, FPal.SuccessSoft);
-      ZTextC(D, FText, 'DXGI · 硬件加速', 11, W - 18 - 106, 17, 106, 26, FPal.Success);
+      ZFillRR(D, W - 18 - 112, 16, 112, 26, 13, FPal.SuccessSoft);
+      ZStrokeRR(D, W - 18 - 111.5, 16.5, 111, 25, 12.5, ZColA(FPal.Success, 0.30), 1);
+      ZTextC(D, FText, 'DXGI · 硬件加速', 11, W - 18 - 112, 16, 112, 26, FPal.Success, True);
     end
   else
     begin
-      ZFillRR(D, W - 18 - 106, 17, 106, 26, 8, FPal.WarningSoft);
-      ZTextC(D, FText, 'GDI · 兼容模式', 11, W - 18 - 106, 17, 106, 26, FPal.Warning);
+      ZFillRR(D, W - 18 - 112, 16, 112, 26, 13, FPal.WarningSoft);
+      ZStrokeRR(D, W - 18 - 111.5, 16.5, 111, 25, 12.5, ZColA(FPal.Warning, 0.30), 1);
+      ZTextC(D, FText, 'GDI · 兼容模式', 11, W - 18 - 112, 16, 112, 26, FPal.Warning, True);
     end;
 
   // timer + metadata
@@ -306,7 +310,7 @@ begin
   Cs := Integer((E mod 1000) div 10);
   if Sec >= 600 then Sec := 599;
   Text := Format('%d:%02d.%d', [Sec div 60, Sec mod 60, Cs div 10]);
-  ZTextL(D, FText, Text, 30, 22, 47, FPal.Text);
+  ZTextL(D, FText, Text, 30, 22, 47, FPal.Text, True);
 
   if FVideoRecorder <> nil then
     begin
@@ -318,7 +322,7 @@ begin
         AudioTag := '声音同步中';
       Text := Format('%s · %s · %d fps · %d×%d · %d 帧 · %s', [
         SnapVideoCodecLabel(FVideoRecorder.Options.Codec),
-        UpperCase(SnapVideoContainerExt(FVideoRecorder.Options.Container)),
+        Copy(UpperCase(SnapVideoContainerExt(FVideoRecorder.Options.Container)), 2, 8),
         FVideoRecorder.Options.FPS, FVideoRecorder.OutWidth, FVideoRecorder.OutHeight,
         FVideoRecorder.FrameCount, AudioTag]);
     end
@@ -331,7 +335,7 @@ begin
     end
   else
       Text := '';
-  ZTextC(D, FText, Text, 11.5, 156, 59, W - 190, 24, FPal.TextMuted);
+  ZTextC(D, FText, Text, 11.5, 150, 58, W - 184, 24, FPal.TextMuted);
 
   // elapsed / max-seconds progress bar
   if FVideoRecorder <> nil then
@@ -340,22 +344,28 @@ begin
         begin
           BarW := W - 44;
           ProgW := BarW * EnsureRange(E / (FVideoRecorder.Options.MaxSeconds * 1000.0), 0, 1);
-          ZFillRR(D, 22, 86, BarW, 4, 2, FPal.SurfaceAlt);
+          ZFillRR(D, 22, 86, BarW, 5, 2.5, FPal.SurfaceAlt);
           if ProgW > 1 then
-              ZFillRR(D, 22, 86, ProgW, 4, 2, ZHex('#2F6FED'));
+            begin
+              if ProgW < 6 then ProgW := 6;
+              ZFillRRGradH(D, 22, 86, ProgW, 5, 2.5, FPal.Accent, FPal.Accent2);
+            end;
           ZTextL(D, FText, Format('最长 %d 秒后自动停止 · 按 Esc 取消', [FVideoRecorder.Options.MaxSeconds]),
-            10.5, 22, 92, FPal.TextFaint);
+            10.5, 22, 94, FPal.TextFaint);
         end;
     end
   else if (FRecorder <> nil) and (FRecorder.Options.MaxSeconds > 0) then
     begin
       BarW := W - 44;
       ProgW := BarW * EnsureRange(E / (FRecorder.Options.MaxSeconds * 1000.0), 0, 1);
-      ZFillRR(D, 22, 86, BarW, 4, 2, FPal.SurfaceAlt);
+      ZFillRR(D, 22, 86, BarW, 5, 2.5, FPal.SurfaceAlt);
       if ProgW > 1 then
-          ZFillRR(D, 22, 86, ProgW, 4, 2, ZHex('#E5484D'));
+        begin
+          if ProgW < 6 then ProgW := 6;
+          ZFillRRGradH(D, 22, 86, ProgW, 5, 2.5, FPal.Danger, FPal.Violet);
+        end;
       ZTextL(D, FText, Format('最长 %d 秒后自动停止 · 按 Esc 取消', [FRecorder.Options.MaxSeconds]),
-        10.5, 22, 92, FPal.TextFaint);
+        10.5, 22, 94, FPal.TextFaint);
     end;
 
   // buttons (bottom-right)
@@ -363,20 +373,23 @@ begin
   FCancelRect := Types.Rect(FStopRect.Left - 10 - C_BTN_CANCEL_W, H - 46,
     FStopRect.Left - 10, H - 14);
 
-  Col := ZHex('#E5484D');
-  if FHoverStop then Col := ZHex('#F26368');
-  if FFinishing then Col := ZColA(Col, 0.55);
-  ZFillRR(D, FStopRect.Left, FStopRect.Top, C_BTN_STOP_W, 32, 9, Col);
+  if FHoverStop then Col := ZColMix(LP.Danger, DEColor(1, 1, 1, 1), 0.10) else Col := LP.Danger;
+  Col2 := ZColMix(LP.Danger, LP.Violet, 0.28);
+  if FFinishing then
+    begin
+      Col := ZColA(Col, 0.50);
+      Col2 := ZColA(Col2, 0.50);
+    end;
+  ZFillRRGradH(D, FStopRect.Left, FStopRect.Top, C_BTN_STOP_W, 32, 10, Col, Col2);
   ZTextC(D, FText, StopCap, 12.5, FStopRect.Left, FStopRect.Top, C_BTN_STOP_W, 32,
-    DEColor(1, 1, 1, 1));
+    DEColor(1, 1, 1, 1), True);
 
-  BgBtn := FPal.SurfaceAlt;
-  if FHoverCancel then BgBtn := FPal.SurfaceHover;
-  ZFillRR(D, FCancelRect.Left, FCancelRect.Top, C_BTN_CANCEL_W, 32, 9, BgBtn);
+  if FHoverCancel then BgBtn := FPal.Hover else BgBtn := FPal.SurfaceAlt;
+  ZFillRR(D, FCancelRect.Left, FCancelRect.Top, C_BTN_CANCEL_W, 32, 10, BgBtn);
   ZStrokeRR(D, FCancelRect.Left + 0.5, FCancelRect.Top + 0.5, C_BTN_CANCEL_W - 1, 31,
-    9, FPal.BorderStrong, 1);
+    10, FPal.BorderStrong, 1);
   ZTextC(D, FText, CancelCap, 11.5, FCancelRect.Left, FCancelRect.Top,
-    C_BTN_CANCEL_W, 32, FPal.Text);
+    C_BTN_CANCEL_W, 32, FPal.Text, True);
 end;
 
 procedure TZSnapRecForm.UpdateHover(X, Y: Integer);
@@ -440,7 +453,7 @@ begin
   RecTimer.Enabled := False;
   if FVideoRecorder <> nil then
     begin
-      FStatusText := '正在封装 ' + UpperCase(SnapVideoContainerExt(FVideoRecorder.Options.Container)) + '…';
+      FStatusText := '正在封装 ' + Copy(UpperCase(SnapVideoContainerExt(FVideoRecorder.Options.Container)), 2, 8) + '…';
       Repaint;
       if FVideoRecorder.Finish then
         begin

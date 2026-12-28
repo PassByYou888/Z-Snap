@@ -118,15 +118,17 @@ begin
     D.DrawPicture(FRaster, RectV2(0, 0, FRaster.Width, FRaster.Height),
       RectV2(0, 0, Surface.ClientWidth, Surface.ClientHeight), 1.0);
   ZBorder(D, 0.5, 0.5, Surface.ClientWidth - 1, Surface.ClientHeight - 1,
-    ZColA(P.Accent, 0.9), 1.0);
+    ZColA(P.Accent, 0.60), 1.0);
   if FHover then
     begin
       Hint := '拖动移动 · 双击 / Esc 关闭';
-      TW := ZTextW(FText, Hint, 11) + 20;
+      TW := ZTextW(FText, Hint, 11, True) + 22;
       ZFillRR(D, Surface.ClientWidth - TW - 8, Surface.ClientHeight - 32, TW, 24,
-        12, ZColA(P.Bg, 0.86));
+        12, ZColA(P.TopBar, 0.92));
+      ZStrokeRR(D, Surface.ClientWidth - TW - 7.5, Surface.ClientHeight - 31.5,
+        TW - 1, 23, 12, P.BorderStrong, 1);
       ZTextC(D, FText, Hint, 11, Surface.ClientWidth - TW - 8,
-        Surface.ClientHeight - 32, TW, 24, P.Text);
+        Surface.ClientHeight - 32, TW, 24, P.Text, True);
     end;
   FPresenter.Render;
 end;

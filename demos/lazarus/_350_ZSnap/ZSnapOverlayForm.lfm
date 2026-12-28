@@ -13,7 +13,7 @@ object ZSnapOverlayForm: TZSnapOverlayForm
   Font.Color = clWindowText
   Font.Height = -12
   Font.Quality = fqCleartypeNatural
-  Font.Name = 'Segoe UI'
+  Font.Name = 'Microsoft YaHei UI'
   Font.Style = []
   FormStyle = fsStayOnTop
   KeyPreview = True

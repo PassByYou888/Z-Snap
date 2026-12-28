@@ -14,7 +14,7 @@ interface
 
 uses
   SysUtils, Classes, Math, Types, Controls, Forms, Graphics, ExtCtrls, Menus,
-  Dialogs, Registry, Clipbrd, Windows,
+  Dialogs, Registry, Clipbrd, Windows, ShellAPI,
   Z.Core, Z.Geometry2D, Z.MemoryRaster, Z.DrawEngine, Z.DrawEngine.LCL.Image,
   Z.Snap.Types, Z.Snap.Core, Z.Snap.GDIText, Z.Snap.UI, Z.Snap.MCP,
   Z.Snap.Anim, Z.Snap.Video, ZSnapVideoEditForm, ZSnapOverlayForm, ZSnapPinForm, ZSnapRecForm,
@@ -79,6 +79,11 @@ const
   CMD_PAINTFE_AUTO = 262;
   CMD_SHOTCUT_CHOOSE = 263;
   CMD_SHOTCUT_AUTO = 264;
+  CMD_ABOUT_GITHUB = 270;
+  CMD_ABOUT_GITEE = 271;
+  C_UI_GAP = 12;
+  C_CARD_R = 16;
+  C_SETTINGS_SCROLL_MAX = 760;
   CMD_ITEM_BASE = 1000;
 
 type
@@ -154,6 +159,8 @@ type
     function Hover(Cmd: Integer): Boolean;
     procedure Btn(D: TDrawEngine; Cmd: Integer; X, Y, W, H: Double;
       const Cap: string; Style: Integer = 1; Icon: TZSIcon = icNone);
+    procedure SegBtn(D: TDrawEngine; Cmd: Integer; X, Y, W, H: Double;
+      const Cap: string; Active: Boolean; Size: Double = 12.0);
     procedure Toggle(D: TDrawEngine; Cmd: Integer; X, Y: Double; On: Boolean);
     procedure PaintAll;
     procedure PaintTopBar(D: TDrawEngine);
@@ -546,69 +553,150 @@ end;
 procedure TZSnapMainForm.Btn(D: TDrawEngine; Cmd: Integer; X, Y, W, H: Double;
   const Cap: string; Style: Integer; Icon: TZSIcon);
 var
-  Fill, Ink, StrokeC: TDEColor;
-  DrawStroke: Boolean;
-  TW, IX: Double;
-  Hov: Boolean;
+  Fill, Ink, StrokeC, C1, C2, White: TDEColor;
+  DrawStroke, Hov, IsPrimary: Boolean;
+  TW, IX, R, ISz: Double;
 begin
   Hov := Hover(Cmd);
+  White := DEColor(1, 1, 1, 1);
   DrawStroke := False;
   StrokeC := FPal.Border;
+  IsPrimary := False;
+  R := H / 2;
+  if R > 10 then R := 10;
   case Style of
-    0: begin
-         if Hov then Fill := FPal.AccentHover else Fill := FPal.Accent;
-         Ink := FPal.AccentInk;
-       end;
-    2: begin
-         if Hov then Fill := FPal.DangerSoft else Fill := FPal.Surface;
-         Ink := FPal.Danger;
-         DrawStroke := True;
-       end;
-    3: begin
-         if Hov then Fill := FPal.AccentSoft2 else Fill := FPal.AccentSoft;
-         Ink := FPal.Accent;
-       end;
+    0:
+      begin
+        IsPrimary := True;
+        C1 := FPal.Accent;
+        C2 := FPal.Violet;
+        if Hov then
+          begin
+            C1 := ZColMix(C1, White, 0.14);
+            C2 := ZColMix(C2, White, 0.08);
+          end;
+        Ink := FPal.AccentInk;
+      end;
+    2:
+      begin
+        if Hov then Fill := ZColMix(FPal.DangerSoft, FPal.Danger, 0.18)
+        else Fill := FPal.DangerSoft;
+        Ink := FPal.Danger;
+        StrokeC := ZColA(FPal.Danger, 0.32);
+        DrawStroke := True;
+      end;
+    3:
+      begin
+        if Hov then Fill := FPal.AccentSoft2 else Fill := FPal.AccentSoft;
+        Ink := FPal.Accent;
+      end;
   else
     begin
-      if Hov then Fill := FPal.SurfaceHover else Fill := FPal.Surface;
+      if Hov then
+        begin
+          Fill := FPal.Hover;
+          StrokeC := FPal.BorderStrong;
+        end
+      else
+          Fill := FPal.Surface;
       Ink := FPal.Text;
       DrawStroke := True;
     end;
   end;
-  ZFillRR(D, X, Y, W, H, 10, Fill);
-  if DrawStroke then
-      ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 10, StrokeC, 1);
-  if Icon <> icNone then
+  if IsPrimary then
     begin
-      TW := ZTextW(FText, Cap, 13);
-      IX := X + (W - (TW + 19 + 6)) / 2;
-      ZDrawIcon(D, Icon, IX + 9.5, Y + H / 2, 18, Ink, 1.8);
-      if Cap <> '' then
-          ZTextC(D, FText, Cap, 13, IX + 25, Y, TW + 6, H, Ink);
+      { Soft indigo glow under the primary action, as in Z-Studio 2.15. }
+      ZFillRR(D, X - 2, Y, W + 4, H + 3, R + 2, ZColA(FPal.Glow, 0.14));
+      ZFillRRGradH(D, X, Y, W, H, R, C1, C2);
     end
   else
-      ZTextC(D, FText, Cap, 13, X, Y, W, H, Ink);
+    begin
+      ZFillRR(D, X, Y, W, H, R, Fill);
+      if DrawStroke then
+          ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, R, StrokeC, 1);
+    end;
+  if Icon <> icNone then
+    begin
+      ISz := H * 0.46;
+      if ISz > 18 then ISz := 18;
+      if ISz < 14 then ISz := 14;
+      if Cap = '' then
+        begin
+          ZDrawIcon(D, Icon, X + W / 2, Y + H / 2, ISz, Ink, 2.0);
+        end
+      else
+        begin
+          TW := ZTextW(FText, Cap, 12.5, True);
+          IX := X + (W - (TW + ISz + 7)) / 2;
+          ZDrawIcon(D, Icon, IX + ISz / 2, Y + H / 2, ISz, Ink, 2.0);
+          ZTextC(D, FText, Cap, 12.5, IX + ISz + 7, Y, TW + 2, H, Ink, True);
+        end;
+    end
+  else if Cap <> '' then
+      ZTextC(D, FText, Cap, 12.5, X, Y, W, H, Ink, True);
+  AddHot(Cmd, X, Y, W, H);
+end;
+
+procedure TZSnapMainForm.SegBtn(D: TDrawEngine; Cmd: Integer; X, Y, W, H: Double;
+  const Cap: string; Active: Boolean; Size: Double);
+var
+  R: Double;
+  Fill, Ink, StrokeC: TDEColor;
+  DrawStroke: Boolean;
+begin
+  R := H / 2;
+  if R > 9 then R := 9;
+  DrawStroke := True;
+  if Active then
+    begin
+      Fill := FPal.Accent;
+      Ink := FPal.AccentInk;
+      DrawStroke := False;
+    end
+  else if Hover(Cmd) then
+    begin
+      Fill := FPal.Hover;
+      Ink := FPal.Text;
+      StrokeC := FPal.BorderStrong;
+    end
+  else
+    begin
+      Fill := FPal.Surface2;
+      Ink := FPal.Text;
+      StrokeC := FPal.Border;
+    end;
+  ZFillRR(D, X, Y, W, H, R, Fill);
+  if DrawStroke then
+      ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, R, StrokeC, 1);
+  ZTextC(D, FText, Cap, Size, X, Y, W, H, Ink, Active);
   AddHot(Cmd, X, Y, W, H);
 end;
 
 procedure TZSnapMainForm.Toggle(D: TDrawEngine; Cmd: Integer; X, Y: Double; On: Boolean);
 var
-  Cx: Double;
+  Cx, R: Double;
+  White, TrackC: TDEColor;
 begin
+  White := DEColor(1, 1, 1, 1);
+  R := 12;
   if On then
     begin
-      ZFillRR(D, X, Y, 42, 24, 12, FPal.Accent);
-      Cx := X + 30;
+      ZFillRRGradH(D, X, Y, 44, 24, R, FPal.Accent, FPal.Violet);
+      Cx := X + 32;
     end
   else
     begin
-      ZFillRR(D, X, Y, 42, 24, 12, FPal.Border);
+      ZFillRR(D, X, Y, 44, 24, R, FPal.SurfaceAlt);
+      ZStrokeRR(D, X + 0.5, Y + 0.5, 43, 23, R, FPal.BorderStrong, 1);
       Cx := X + 12;
     end;
   if Hover(Cmd) then
-      ZStrokeRR(D, X - 1.5, Y - 1.5, 45, 27, 13.5, FPal.Accent, 1.2);
-  ZCircleFill(D, Cx, Y + 12, 8.5, DEColor(1, 1, 1, 1));
-  AddHot(Cmd, X - 2, Y - 2, 46, 28);
+      ZStrokeRR(D, X - 1.5, Y - 1.5, 47, 27, 13.5, FPal.Focus, 1.5);
+  ZCircleFill(D, Cx, Y + 13, 9, ZColA(FPal.Shadow, 0.25));
+  ZCircleFill(D, Cx, Y + 12, 8.5, White);
+  if On then
+      ZCircleFill(D, Cx - 1.5, Y + 10.5, 2.0, ZColA(White, 0.55));
+  AddHot(Cmd, X - 2, Y - 2, 48, 28);
 end;
 
 procedure TZSnapMainForm.ShowToast(const S: string);
@@ -770,58 +858,70 @@ end;
 
 procedure TZSnapMainForm.DrawHeading(D: TDrawEngine; const Title, Sub: string);
 begin
-  ZTextL(D, FText, Title, 22, C_CONTENT_X, 80, FPal.Text);
-  ZTextL(D, FText, Sub, 12.5, C_CONTENT_X, 114, FPal.TextMuted);
+  ZTextL(D, FText, Title, 22, C_CONTENT_X, 78, FPal.Text, True);
+  ZTextL(D, FText, Sub, 12.5, C_CONTENT_X, 113, FPal.TextMuted);
 end;
 
 procedure TZSnapMainForm.PaintTopBar(D: TDrawEngine);
 var
   W: Integer;
-  Bx, PillX, PillW: Double;
-  PillFill, PillInk, PillDot: TDEColor;
-  ShowDarkIcon: Boolean;
+  Bx, PillX, PillW, HintX, HintW: Double;
+  PillFill, PillInk, PillDot, White: TDEColor;
 begin
   W := Max(1, Surface.ClientWidth);
-  ZBox(D, 0, 0, W, C_TOPBAR_H, FPal.Surface);
+  White := DEColor(1, 1, 1, 1);
+  ZBox(D, 0, 0, W, C_TOPBAR_H, FPal.TopBar);
+  ZFillGradH(D, 0, 0, W, 2, FPal.Accent, FPal.Accent2);
   ZBox(D, 0, C_TOPBAR_H - 1, W, 1, FPal.Border);
 
-  // 38px brand tile + two-line identity, Flux Workbench command bar.
-  ZFillRR(D, 18, 13, 38, 38, 11, FPal.Accent);
-  ZDrawIcon(D, icCamera, 37, 32, 21, FPal.AccentInk, 1.9);
-  ZTextL(D, FText, 'Z-Snap', 18, 68, 13, FPal.Text);
-  ZTextL(D, FText, '截图工作台', 12, 68, 37, FPal.TextMuted);
+  // Gradient brand tile + two-line identity, matching Z-Studio 2.15.
+  ZFillRR(D, 13, 10, 46, 46, 14, ZColA(FPal.Glow, 0.24));
+  ZFillRRGradH(D, 15, 11, 42, 42, 13, FPal.Accent, FPal.Violet);
+  ZDrawIcon(D, icCamera, 36, 32, 22, FPal.AccentInk, 2.0);
+  ZTextL(D, FText, 'Z-Snap', 18.5, 68, 12, FPal.Text, True);
+  ZTextL(D, FText, '截图工作台 · v' + C_ZSnap_VERSION, 11.5, 68, 36, FPal.TextMuted);
 
-  // Quiet capability ticker between brand and commands.
-  ZBox(D, 214, 21, 1, 22, FPal.Border);
-  ZTextL(D, FText, '实时截屏  ·  整窗捕获  ·  动图 / 视频录制', 12.5, 234, 23, FPal.TextMuted);
+  // Capability ticker capsule between brand and commands.
+  ZFillRR(D, 218, 17, 344, 30, 15, FPal.Surface2);
+  ZStrokeRR(D, 218.5, 17.5, 343, 29, 15, FPal.Border, 1);
+  ZCircleFill(D, 234, 32, 3.5, FPal.Success);
+  ZTextL(D, FText, '实时截屏  ·  整窗捕获  ·  动图 / 视频录制', 11.5, 246, 23, FPal.TextMuted);
 
   // window buttons (right), 36px hit tiles.
+  ZBox(D, W - 146, 20, 1, 24, FPal.Border);
   Bx := W - 48;
   if Hover(CMD_CLOSE) then
     begin
       ZFillRR(D, Bx, 14, 36, 36, 10, FPal.DangerSoft);
-      ZDrawIcon(D, icClose, Bx + 18, 32, 16, FPal.Danger, 1.8);
+      ZDrawIcon(D, icClose, Bx + 18, 32, 16, FPal.Danger, 1.9);
     end
   else
-      ZDrawIcon(D, icClose, Bx + 18, 32, 16, FPal.TextMuted, 1.8);
+      ZDrawIcon(D, icClose, Bx + 18, 32, 16, FPal.TextMuted, 1.9);
   AddHot(CMD_CLOSE, Bx - 2, 12, 40, 40);
 
   Bx := W - 88;
-  if Hover(CMD_MIN) then ZFillRR(D, Bx, 14, 36, 36, 10, FPal.SurfaceHover);
-  ZDrawIcon(D, icMinus, Bx + 18, 32, 16, FPal.TextMuted, 1.8);
+  if Hover(CMD_MIN) then ZFillRR(D, Bx, 14, 36, 36, 10, FPal.Hover);
+  ZDrawIcon(D, icMinus, Bx + 18, 32, 16, FPal.TextMuted, 1.9);
   AddHot(CMD_MIN, Bx - 2, 12, 40, 40);
 
   Bx := W - 128;
-  if Hover(CMD_THEME_TOGGLE) then ZFillRR(D, Bx, 14, 36, 36, 10, FPal.SurfaceHover);
-  ShowDarkIcon := not FThemeDark;
-  if ShowDarkIcon then
-      ZDrawIcon(D, icMoon, Bx + 18, 32, 18, FPal.TextMuted, 1.7)
-  else
-      ZDrawIcon(D, icSun, Bx + 18, 32, 18, FPal.TextMuted, 1.7);
+  if Hover(CMD_THEME_TOGGLE) then ZFillRR(D, Bx, 14, 36, 36, 10, FPal.Hover);
+  // A crisp sun/contrast glyph is used for both themes; the old crescent
+  // polygon filled as an unreadable blob at 18px.
+  ZDrawIcon(D, icSun, Bx + 18, 32, 18, FPal.TextMuted, 1.9);
   AddHot(CMD_THEME_TOGGLE, Bx - 2, 12, 40, 40);
 
+  // Hotkey hint capsule (non-interactive) directly left of MCP status.
+  HintW := ZTextW(FText, FHotkeyLabel + ' 截图', 11.5, True) + 42;
+  if HintW < 112 then HintW := 112;
+  HintX := W - 146 - 176 - 12 - HintW;
+  ZFillRR(D, HintX, 17, HintW, 30, 15, FPal.Surface2);
+  ZStrokeRR(D, HintX + 0.5, 17.5, HintW - 1, 29, 15, FPal.Border, 1);
+  ZDrawIcon(D, icCamera, HintX + 18, 32, 15, FPal.Accent, 1.9);
+  ZTextC(D, FText, FHotkeyLabel + ' 截图', 11.5, HintX + 30, 17, HintW - 38, 30, FPal.Text, True);
+
   // MCP status capsule.
-  PillW := 168;
+  PillW := 176;
   PillX := W - 146 - PillW;
   if FMCPRunning then
     begin
@@ -831,18 +931,22 @@ begin
     end
   else
     begin
-      PillFill := FPal.SurfaceAlt;
+      PillFill := FPal.Surface2;
       PillInk := FPal.TextMuted;
       PillDot := FPal.TextFaint;
     end;
   ZFillRR(D, PillX, 16, PillW, 32, 16, PillFill);
+  if FMCPRunning then
+      ZStrokeRR(D, PillX + 0.5, 16.5, PillW - 1, 31, 15.5, ZColA(FPal.Success, 0.28), 1)
+  else
+      ZStrokeRR(D, PillX + 0.5, 16.5, PillW - 1, 31, 15.5, FPal.Border, 1);
   if Hover(CMD_NAV_BASE + 2) then
       ZStrokeRR(D, PillX + 0.5, 16.5, PillW - 1, 31, 15.5, FPal.BorderStrong, 1);
-  ZCircleFill(D, PillX + 16, 32, 4, PillDot);
+  ZCircleFill(D, PillX + 17, 32, 4, PillDot);
   if FMCPRunning then
-      ZTextC(D, FText, 'MCP 运行中 · :19893', 12, PillX + 28, 16, PillW - 34, 32, PillInk)
+      ZTextC(D, FText, 'MCP 运行中 · :19893', 11.5, PillX + 28, 16, PillW - 36, 32, PillInk, True)
   else
-      ZTextC(D, FText, 'MCP 未启动', 12, PillX + 28, 16, PillW - 34, 32, PillInk);
+      ZTextC(D, FText, 'MCP 未启动', 11.5, PillX + 28, 16, PillW - 36, 32, PillInk, True);
   AddHot(CMD_NAV_BASE + 2, PillX, 16, PillW, 32);
 end;
 
@@ -850,35 +954,46 @@ procedure TZSnapMainForm.PaintSidebar(D: TDrawEngine);
 const
   Caps: array[0..3] of string = ('历史', '设置', 'MCP', '关于');
   Ics: array[0..3] of TZSIcon = (icHistory, icSettings, icMCP, icAbout);
+  NavY: array[0..3] of Integer = (98, 214, 282, 350);
 var
   H, I, Y, RB: Integer;
-  X, Wid, Hh: Double;
+  X, Wid, Hh, Tx, Ty, TS: Double;
   Active, Hov: Boolean;
-  Ink, Fill, TxtCol: TDEColor;
+  Ink, Fill, TxtCol, White: TDEColor;
   BadgeTxt: string;
   BW: Double;
 begin
   H := Max(1, Surface.ClientHeight);
   RB := H - C_STATUS_H;
-  ZBox(D, 0, C_TOPBAR_H, C_SIDE_W, RB - C_TOPBAR_H, FPal.SurfaceAlt);
+  White := DEColor(1, 1, 1, 1);
+  ZBox(D, 0, C_TOPBAR_H, C_SIDE_W, RB - C_TOPBAR_H, FPal.RailBg);
   ZBox(D, C_SIDE_W - 1, C_TOPBAR_H, 1, RB - C_TOPBAR_H, FPal.Border);
 
-  X := 10; Wid := 56; Hh := 60;
+  // Section labels give the rail the same rhythm as the Z-Studio workbench.
+  ZTextC(D, FText, '工作区', 9.5, 0, 80, C_SIDE_W, 16, FPal.TextFaint, True);
+  ZBox(D, 20, 174, 36, 1, FPal.Border);
+  ZTextC(D, FText, '系统', 9.5, 0, 184, C_SIDE_W, 16, FPal.TextFaint, True);
+
+  X := 10; Wid := 56; Hh := 62;
   for I := 0 to 3 do
     begin
-      Y := C_TOPBAR_H + 16 + I * 68;
+      Y := NavY[I];
       Active := FPage = I;
       Hov := Hover(CMD_NAV_BASE + I);
+      TS := 40;
+      Tx := X + (Wid - TS) / 2;
+      Ty := Y + 4;
       if Active then
         begin
-          ZFillRR(D, X, Y, Wid, Hh, 13, FPal.AccentSoft);
-          ZFillRR(D, X, Y + 18, 3, 24, 1.5, FPal.Accent);
-          Ink := FPal.Accent;
+          ZFillRR(D, Tx - 2, Ty - 1, TS + 4, TS + 4, 14, ZColA(FPal.Glow, 0.22));
+          ZFillRRGradH(D, Tx, Ty, TS, TS, 12, FPal.Accent, FPal.Violet);
+          Ink := FPal.AccentInk;
           TxtCol := FPal.Accent;
+          ZFillRR(D, 0, Y + 18, 3, 26, 1.5, FPal.Accent);
         end
       else if Hov then
         begin
-          ZFillRR(D, X, Y, Wid, Hh, 13, FPal.SurfaceHover);
+          ZFillRR(D, Tx, Ty, TS, TS, 12, FPal.SurfaceAlt);
           Ink := FPal.Text;
           TxtCol := FPal.Text;
         end
@@ -887,29 +1002,36 @@ begin
           Ink := FPal.TextMuted;
           TxtCol := FPal.TextMuted;
         end;
-      ZDrawIcon(D, Ics[I], X + Wid / 2, Y + 22, 21, Ink, 1.8);
-      ZTextC(D, FText, Caps[I], 11.5, X, Y + 36, Wid, 18, TxtCol);
+      ZDrawIcon(D, Ics[I], Tx + TS / 2, Ty + TS / 2, 21, Ink, 2.0);
+      ZTextC(D, FText, Caps[I], 10.5, X, Y + 46, Wid, 16, TxtCol, Active or Hov);
       if (I = 0) and (Length(FItems) > 0) then
         begin
           BadgeTxt := IntToStr(Length(FItems));
           if Length(FItems) > 99 then BadgeTxt := '99+';
-          BW := ZTextW(FText, BadgeTxt, 10) + 10;
-          if BW < 17 then BW := 17;
-          if Active then Fill := FPal.Accent else Fill := FPal.Surface;
-          ZFillRR(D, X + Wid - BW + 2, Y - 4, BW, 17, 8.5, Fill);
-          if Active then TxtCol := FPal.AccentInk else TxtCol := FPal.TextMuted;
-          ZTextC(D, FText, BadgeTxt, 10, X + Wid - BW + 2, Y - 4, BW, 17, TxtCol);
+          BW := ZTextW(FText, BadgeTxt, 9, True) + 10;
+          if BW < 18 then BW := 18;
+          if Active then Fill := FPal.Surface else Fill := FPal.Surface2;
+          ZFillRR(D, Tx + TS - BW + 4, Ty - 3, BW, 17, 8.5, Fill);
+          ZStrokeRR(D, Tx + TS - BW + 4.5, Ty - 2.5, BW - 1, 16, 8, FPal.Border, 1);
+          if Active then TxtCol := FPal.Accent else TxtCol := FPal.TextMuted;
+          ZTextC(D, FText, BadgeTxt, 9, Tx + TS - BW + 4, Ty - 3, BW, 17, TxtCol, True);
         end;
       AddHot(CMD_NAV_BASE + I, X, Y, Wid, Hh);
     end;
 
   // Rail-bottom primary capture tile.
-  Y := RB - 16 - 64;
-  if Hover(CMD_CAPTURE) then Fill := FPal.AccentHover else Fill := FPal.Accent;
-  ZFillRR(D, 10, Y, 56, 64, 14, Fill);
-  ZDrawIcon(D, icCamera, 38, Y + 24, 22, FPal.AccentInk, 1.9);
-  ZTextC(D, FText, '截图', 11.5, 10, Y + 40, 56, 18, FPal.AccentInk);
-  AddHot(CMD_CAPTURE, 10, Y, 56, 64);
+  Y := RB - 16 - 68;
+  ZFillRR(D, 8, Y - 2, 60, 72, 17, ZColA(FPal.Glow, 0.24));
+  if Hover(CMD_CAPTURE) then
+    begin
+      ZFillRRGradH(D, 10, Y, 56, 68, 15,
+        ZColMix(FPal.Accent, White, 0.14), ZColMix(FPal.Violet, White, 0.08));
+    end
+  else
+      ZFillRRGradH(D, 10, Y, 56, 68, 15, FPal.Accent, FPal.Violet);
+  ZDrawIcon(D, icCamera, 38, Y + 24, 23, FPal.AccentInk, 2.0);
+  ZTextC(D, FText, '截图', 11.5, 10, Y + 42, 56, 18, FPal.AccentInk, True);
+  AddHot(CMD_CAPTURE, 10, Y, 56, 68);
 end;
 
 procedure TZSnapMainForm.PaintStatusBar(D: TDrawEngine);
@@ -917,6 +1039,7 @@ var
   W, H, Y: Integer;
   S: string;
   DotC: TDEColor;
+  KX, KW: Double;
 begin
   W := Max(1, Surface.ClientWidth);
   H := Max(1, Surface.ClientHeight);
@@ -926,19 +1049,27 @@ begin
 
   if FHotkeyOK then DotC := FPal.Success else DotC := FPal.Danger;
   ZCircleFill(D, 18, Y + 14, 3, DotC);
-  S := '就绪  ·  全局热键 ' + FHotkeyLabel;
-  if FHotkeyOK then S := S + ' 已生效' else S := S + ' 未生效';
-  ZTextL(D, FText, S, 11, 28, Y + 6, FPal.TextMuted);
+  ZTextL(D, FText, '就绪', 10.5, 28, Y + 7, FPal.TextMuted);
+
+  KW := ZTextW(FText, FHotkeyLabel, 10, True) + 16;
+  KX := 64;
+  ZFillRR(D, KX, Y + 5, KW, 18, 6, FPal.Surface2);
+  ZStrokeRR(D, KX + 0.5, Y + 5.5, KW - 1, 17, 6, FPal.Border, 1);
+  ZTextC(D, FText, FHotkeyLabel, 10, KX, Y + 5, KW, 18, FPal.Text, True);
+  if FHotkeyOK then
+      ZTextL(D, FText, '热键已生效', 10.5, KX + KW + 8, Y + 7, FPal.Success)
+  else
+      ZTextL(D, FText, '热键未生效', 10.5, KX + KW + 8, Y + 7, FPal.Danger);
 
   if FThemeDark then
-      ZTextL(D, FText, '主题：暗色（亮 / 暗双主题）', 11, W / 2 - 100, Y + 6, FPal.TextMuted)
+      S := '主题  暗色  ·  历史 ' + IntToStr(Length(FItems)) + ' 张'
   else
-      ZTextL(D, FText, '主题：亮色（亮 / 暗双主题）', 11, W / 2 - 100, Y + 6, FPal.TextMuted);
+      S := '主题  亮色  ·  历史 ' + IntToStr(Length(FItems)) + ' 张';
+  ZTextC(D, FText, S, 10.5, W / 2 - 180, Y, 360, C_STATUS_H, FPal.TextMuted);
 
-  if FMCPRunning then S := 'MCP 127.0.0.1:19893  ·  '
-  else S := 'MCP 未启动  ·  ';
-  S := S + 'Z-Snap v' + C_ZSnap_VERSION;
-  ZTextR(D, FText, S, 11, W - 240, Y + 6, 224, 16, FPal.TextMuted);
+  if FMCPRunning then S := 'MCP 127.0.0.1:19893  ·  Z-Snap v' + C_ZSnap_VERSION
+  else S := 'MCP 未启动  ·  Z-Snap v' + C_ZSnap_VERSION;
+  ZTextR(D, FText, S, 10.5, W - 250, Y, 234, C_STATUS_H, FPal.TextMuted);
 end;
 
 procedure TZSnapMainForm.PaintHistory(D: TDrawEngine);
@@ -948,37 +1079,58 @@ const
   Labels: array[0..5] of string = ('编辑', '复制', '固定', '另存为', '位置', '删除');
   Icons: array[0..5] of TZSIcon = (icExternal, icCopy, icPin, icSave, icFolder, icTrash);
   Styles: array[0..5] of Integer = (0, 1, 1, 1, 1, 2);
+  TipCaps: array[0..2] of string = ('框选截图', '点击整窗', '动图 / 视频');
+  TipIcons: array[0..2] of TZSIcon = (icSelect, icCamera, icVideo);
+  HintCaps: array[0..2] of string = ('原图预览', '一键复制', '外部编辑回写');
 var
-  Sub, Meta, S: string;
-  FirstRow, LastRow, I, Ry: Integer;
+  Sub, Meta: string;
+  FirstRow, LastRow, I, Ry, K, Col: Integer;
   Sel, HovCard: Boolean;
   T: TMRaster;
   Dx, Dy, Dw, Dh, Sc: Double;
   It: TSnapHistoryItem;
   X, Y, W, H, Fx, Fy, Fw, Fh: Double;
-  BtnW, BX2, PX, PW, TW: Double;
-  K, Col: Integer;
-  StageX, StageY, StageW, StageH, InsY, ActY: Double;
+  TW, PillW, TipX, TotalW: Double;
+  StageX, StageY, StageW, StageH, InsY, ActY, HeroX, HeroY, HeroW, HeroH: Double;
   InfoCaps: array[0..3] of string;
   InfoVals: array[0..3] of string;
 begin
   if Length(FItems) = 0 then
     begin
       DrawHeading(D, '截图历史', '每张截图自动写入本机历史库，可用 MCP 服务或本页再次使用');
-      Fx := C_CONTENT_X;
-      Fy := C_GRID_Y;
-      Fw := C_CONTENT_W;
-      Fh := C_LIST_H;
-      ZFillRR(D, Fx, Fy, Fw, Fh, 14, FPal.Surface);
-      ZStrokeRR(D, Fx + 0.5, Fy + 0.5, Fw - 1, Fh - 1, 14, FPal.Border, 1);
-      Fx := C_CONTENT_X + C_CONTENT_W / 2;
-      Fy := C_GRID_Y + 112;
-      ZFillRR(D, Fx - 38, Fy - 38, 76, 76, 18, FPal.AccentSoft);
-      ZDrawIcon(D, icCamera, Fx, Fy, 34, FPal.Accent, 1.7);
-      ZTextC(D, FText, '还没有截图记录', 22, C_CONTENT_X, Fy + 58, C_CONTENT_W, 32, FPal.Text);
-      ZTextC(D, FText, '按 ' + FHotkeyLabel + ' 或点击下方按钮，拖拽框选你的第一张截图', 13,
-        C_CONTENT_X, Fy + 98, C_CONTENT_W, 26, FPal.TextMuted);
-      Btn(D, CMD_EMPTY_CAPTURE, Fx - 82, Fy + 146, 164, 44, '立即截图', 0, icCamera);
+      X := C_CONTENT_X; Y := C_GRID_Y; W := C_CONTENT_W; H := C_LIST_H;
+      ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+      ZFillRRGradV(D, X + 1, Y + 1, W - 2, H - 2, C_CARD_R - 1, FPal.HeroBg, FPal.Surface);
+      ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.HeroBorder, 1);
+      ZCircleStroke(D, X + W - 130, Y + 156, 122, ZColA(FPal.Accent, 0.08), 1.5);
+      ZCircleStroke(D, X + W - 130, Y + 156, 78, ZColA(FPal.Accent2, 0.10), 1.5);
+
+      Fx := X + W / 2;
+      Fy := Y + 170;
+      ZFillRR(D, Fx - 48, Fy - 48, 96, 96, 26, ZColA(FPal.Glow, 0.20));
+      ZFillRRGradH(D, Fx - 44, Fy - 44, 88, 88, 24, FPal.Accent, FPal.Violet);
+      ZDrawIcon(D, icCamera, Fx, Fy, 40, FPal.AccentInk, 2.0);
+      ZTextC(D, FText, '开始第一次截图', 24, X, Y + 242, W, 34, FPal.Text, True);
+      ZTextC(D, FText, '按 ' + FHotkeyLabel + ' 或点击下方按钮，拖拽框选任意区域', 13.5,
+        X, Y + 284, W, 24, FPal.TextMuted);
+      Btn(D, CMD_EMPTY_CAPTURE, Fx - 96, Y + 326, 192, 46, '立即截图', 0, icCamera);
+
+      TotalW := 0;
+      for K := 0 to 2 do
+          TotalW := TotalW + ZTextW(FText, TipCaps[K], 11.5) + 44;
+      TotalW := TotalW + 2 * 10;
+      TipX := Fx - TotalW / 2;
+      for K := 0 to 2 do
+        begin
+          PillW := ZTextW(FText, TipCaps[K], 11.5) + 44;
+          ZFillRR(D, TipX, Y + 400, PillW, 32, 16, FPal.Surface);
+          ZStrokeRR(D, TipX + 0.5, Y + 400.5, PillW - 1, 31, 16, FPal.Border, 1);
+          ZDrawIcon(D, TipIcons[K], TipX + 17, Y + 416, 15, FPal.Accent, 1.9);
+          ZTextL(D, FText, TipCaps[K], 11.5, TipX + 30, Y + 408, FPal.TextMuted);
+          TipX := TipX + PillW + 10;
+        end;
+      ZTextC(D, FText, '截图自动进入本地历史库  ·  可通过 MCP 供 AI 客户端读取', 11.5,
+        X, Y + 482, W, 20, FPal.TextFaint);
       Exit;
     end;
 
@@ -986,17 +1138,24 @@ begin
     ' 张 · 自动保存历史到本机，不上传';
   DrawHeading(D, '截图历史', Sub);
 
-  Btn(D, CMD_CAPTURE, C_CONTENT_X + C_CONTENT_W - 132, 82, 132, 38, '立即截图', 0, icCamera);
-  Btn(D, CMD_CLEAR_HISTORY, C_CONTENT_X + C_CONTENT_W - 132 - 10 - 112, 82, 112, 38,
-    '清空历史', 2, icTrash);
+  Fw := 136;
+  Fx := C_CONTENT_X + C_CONTENT_W - Fw;
+  Btn(D, CMD_CAPTURE, Fx, 78, Fw, 40, '立即截图', 0, icCamera);
+  Btn(D, CMD_CLEAR_HISTORY, Fx - 12 - 112, 78, 112, 40, '清空历史', 2, icTrash);
 
   // ---- left master list card (62px rows)
   X := C_CONTENT_X; Y := C_GRID_Y; W := C_LIST_W; H := C_LIST_H;
-  ZFillRR(D, X, Y, W, H, 14, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 14, FPal.Border, 1);
-  ZTextL(D, FText, '最近记录', 14, X + 18, Y + 17, FPal.Text);
-  ZTextR(D, FText, '按时间倒序', 11.5, X + 18, Y + 18, W - 36, 18, FPal.TextMuted);
-  ZBox(D, X + 16, Y + 52, W - 32, 1, FPal.Border);
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.Border, 1);
+  ZTextL(D, FText, '最近记录', 15, X + 18, Y + 14, FPal.Text, True);
+  TW := ZTextW(FText, '最近记录', 15, True);
+  PillW := ZTextW(FText, IntToStr(Length(FItems)), 10.5, True) + 16;
+  if PillW < 28 then PillW := 28;
+  ZFillRR(D, X + 18 + TW + 9, Y + 15, PillW, 22, 11, FPal.AccentSoft);
+  ZTextC(D, FText, IntToStr(Length(FItems)), 10.5, X + 18 + TW + 9, Y + 15,
+    PillW, 22, FPal.Accent, True);
+  ZTextR(D, FText, '按时间倒序', 11.5, X + 18, Y + 17, W - 36, 18, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 54, W - 32, 1, FPal.Border);
 
   D.PushClip(RectV2(X + 8, C_LIST_TOP, X + W - 8, Y + H - 8));
   FirstRow := Max(0, FScrollY div C_ROW_H);
@@ -1008,39 +1167,40 @@ begin
       HovCard := Hover(CMD_ITEM_BASE + I);
       if Sel then
         begin
-          ZFillRR(D, X + 8, Ry, W - 16, 56, 11, FPal.AccentSoft);
-          ZStrokeRR(D, X + 8.5, Ry + 0.5, W - 17, 55, 11, FPal.Accent, 1.3);
-          ZFillRR(D, X + 8, Ry + 16, 3, 24, 1.5, FPal.Accent);
+          ZFillRR(D, X + 8, Ry, W - 16, 56, 12, FPal.Selection);
+          ZStrokeRR(D, X + 8.5, Ry + 0.5, W - 17, 55, 12, ZColA(FPal.Accent, 0.35), 1);
+          ZFillRRGradV(D, X + 8, Ry + 15, 3, 26, 1.5, FPal.Accent, FPal.Violet);
         end
       else if HovCard then
-          ZFillRR(D, X + 8, Ry, W - 16, 56, 11, FPal.SurfaceHover);
+          ZFillRR(D, X + 8, Ry, W - 16, 56, 12, FPal.Hover);
 
-      // 80x44 thumbnail well
-      ZFillRR(D, X + 18, Ry + 6, 80, 44, 8, FPal.SurfaceAlt);
+      // 82x46 thumbnail well with framed preview
+      ZFillRR(D, X + 18, Ry + 5, 82, 46, 9, FPal.Surface2);
+      ZStrokeRR(D, X + 18.5, Ry + 5.5, 81, 45, 9, FPal.Border, 1);
       if (I <= High(FThumbs)) and (FThumbs[I] <> nil) then
         begin
           T := FThumbs[I];
-          Sc := 80 / T.Width;
-          if 44 / T.Height < Sc then Sc := 44 / T.Height;
+          Sc := 78 / T.Width;
+          if 42 / T.Height < Sc then Sc := 42 / T.Height;
           Dw := T.Width * Sc; Dh := T.Height * Sc;
-          Dx := X + 18 + (80 - Dw) / 2; Dy := Ry + 6 + (44 - Dh) / 2;
-          D.PushClip(RectV2(X + 18, Ry + 6, X + 98, Ry + 50));
+          Dx := X + 20 + (78 - Dw) / 2; Dy := Ry + 7 + (42 - Dh) / 2;
+          D.PushClip(RectV2(X + 20, Ry + 7, X + 98, Ry + 49));
           D.DrawPicture(T, RectV2(0, 0, T.Width, T.Height),
             RectV2(Dx, Dy, Dx + Dw, Dy + Dh), 1.0);
           D.PopClip;
         end
       else
-          ZDrawIcon(D, icCamera, X + 58, Ry + 28, 22, FPal.TextFaint, 1.5);
+          ZDrawIcon(D, icCamera, X + 59, Ry + 28, 20, FPal.TextFaint, 1.8);
 
       It := FItems[I];
-      ZTextL(D, FText, IntToStr(It.Width) + ' × ' + IntToStr(It.Height), 13.5,
-        X + 108, Ry + 9, FPal.Text);
+      ZTextL(D, FText, IntToStr(It.Width) + ' × ' + IntToStr(It.Height), 14,
+        X + 110, Ry + 8, FPal.Text, True);
       ZTextL(D, FText, FormatItemTime(It.Created) + '  ·  ' + SnapFileSizeText(It.Bytes), 11.5,
-        X + 108, Ry + 31, FPal.TextMuted);
+        X + 110, Ry + 31, FPal.TextMuted);
       if ItemIsMCP(It) then
         begin
-          ZFillRR(D, X + W - 62, Ry + 18, 44, 20, 10, FPal.AccentSoft2);
-          ZTextC(D, FText, 'MCP', 10.5, X + W - 62, Ry + 18, 44, 20, FPal.Accent);
+          ZFillRR(D, X + W - 62, Ry + 18, 44, 20, 10, FPal.AccentSoft);
+          ZTextC(D, FText, 'MCP', 10, X + W - 62, Ry + 18, 44, 20, FPal.Accent, True);
         end;
       AddHot(CMD_ITEM_BASE + I, X + 8, Ry, W - 16, 58);
     end;
@@ -1050,97 +1210,135 @@ begin
   if FMaxScroll > 0 then
     begin
       Fx := X + W - 6;
-      Fy := C_LIST_TOP + (FScrollY / (FMaxScroll + C_LIST_VIEW_H)) * (C_LIST_VIEW_H - 72);
-      ZFillRR(D, Fx, Fy, 3, 64, 1.5, FPal.BorderStrong);
+      Fy := C_LIST_TOP + 4 + (FScrollY / (FMaxScroll + C_LIST_VIEW_H)) * (C_LIST_VIEW_H - 76);
+      ZFillRR(D, Fx, C_LIST_TOP + 4, 3, C_LIST_VIEW_H - 16, 1.5, FPal.SurfaceAlt);
+      ZFillRR(D, Fx, Fy, 3, 64, 1.5, FPal.Accent);
     end;
 
   // ---- right Hero detail card
   X := C_HERO_X; Y := C_GRID_Y; W := C_HERO_W; H := C_LIST_H;
-  ZFillRR(D, X, Y, W, H, 14, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 14, FPal.Border, 1);
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.Border, 1);
 
   if (FSelected < 0) or (FSelected > High(FItems)) then
     begin
+      ZTextL(D, FText, '详情预览', 15, X + 20, Y + 14, FPal.Text, True);
+      ZTextR(D, FText, '从左侧选择一条记录', 11.5, X + 20, Y + 17, W - 40, 18, FPal.TextMuted);
+      ZBox(D, X + 18, Y + 54, W - 36, 1, FPal.Border);
       Fx := X + W / 2;
-      Fy := Y + 146;
-      ZFillRR(D, Fx - 38, Fy - 38, 76, 76, 18, FPal.AccentSoft);
-      ZDrawIcon(D, icHistory, Fx, Fy, 34, FPal.Accent, 1.7);
-      ZTextC(D, FText, '选择一张截图查看详情', 21, X, Fy + 56, W, 32, FPal.Text);
-      ZTextC(D, FText, '在左侧列表点选记录，或立即开始一次新的截屏', 13,
-        X, Fy + 94, W, 26, FPal.TextMuted);
-      Btn(D, CMD_EMPTY_CAPTURE, Fx - 82, Fy + 140, 164, 44, '立即截图', 0, icCamera);
+      Fy := Y + 178;
+      ZCircleStroke(D, Fx + 148, Fy - 26, 116, ZColA(FPal.Accent, 0.07), 1.5);
+      ZCircleStroke(D, Fx + 148, Fy - 26, 76, ZColA(FPal.Accent2, 0.09), 1.5);
+      ZFillRR(D, Fx - 46, Fy - 46, 92, 92, 25, ZColA(FPal.Glow, 0.20));
+      ZFillRRGradH(D, Fx - 42, Fy - 42, 84, 84, 23, FPal.Accent, FPal.Violet);
+      ZDrawIcon(D, icHistory, Fx, Fy, 38, FPal.AccentInk, 2.0);
+      ZTextC(D, FText, '选择一张截图查看详情', 22, X, Fy + 62, W, 34, FPal.Text, True);
+      ZTextC(D, FText, '左侧点选任意记录，预览原图并执行复制、固定、另存或深度编辑', 13,
+        X, Fy + 102, W, 24, FPal.TextMuted);
+      Btn(D, CMD_EMPTY_CAPTURE, Fx - 86, Fy + 148, 172, 44, '立即截图', 0, icCamera);
+      TotalW := 0;
+      for K := 0 to 2 do
+          TotalW := TotalW + ZTextW(FText, HintCaps[K], 11.5) + 30;
+      TotalW := TotalW + 2 * 8;
+      TipX := Fx - TotalW / 2;
+      for K := 0 to 2 do
+        begin
+          PillW := ZTextW(FText, HintCaps[K], 11.5) + 30;
+          ZFillRR(D, TipX, Fy + 216, PillW, 30, 15, FPal.Surface2);
+          ZStrokeRR(D, TipX + 0.5, Fy + 216.5, PillW - 1, 29, 15, FPal.Border, 1);
+          ZTextC(D, FText, HintCaps[K], 11.5, TipX, Fy + 216, PillW, 30, FPal.TextMuted);
+          TipX := TipX + PillW + 8;
+        end;
       Exit;
     end;
 
   It := FItems[FSelected];
 
-  // Hero header band
-  ZFillRR(D, X + 12, Y + 12, W - 24, 86, 12, FPal.AccentSoft);
-  ZFillRR(D, X + 28, Y + 26, 62, 22, 11, FPal.AccentSoft2);
-  ZTextC(D, FText, '已选中', 11.5, X + 28, Y + 26, 62, 22, FPal.Accent);
+  // Hero gradient header band with gradient icon tile and status pills.
+  HeroX := X + 10; HeroY := Y + 10; HeroW := W - 20; HeroH := 96;
+  ZFillRRGradH(D, HeroX, HeroY, HeroW, HeroH, 14, FPal.HeroBg, FPal.Surface);
+  ZStrokeRR(D, HeroX + 0.5, HeroY + 0.5, HeroW - 1, HeroH - 1, 14, FPal.HeroBorder, 1);
+  ZCircleStroke(D, HeroX + HeroW - 58, HeroY + 48, 44, ZColA(FPal.Accent2, 0.10), 1.2);
+  ZCircleStroke(D, HeroX + HeroW - 58, HeroY + 48, 30, ZColA(FPal.Accent, 0.08), 1.0);
+  ZFillRR(D, HeroX + 15, HeroY + 18, 60, 60, 16, ZColA(FPal.Glow, 0.20));
+  ZFillRRGradH(D, HeroX + 18, HeroY + 21, 54, 54, 14, FPal.Accent, FPal.Violet);
+  ZDrawIcon(D, icCamera, HeroX + 45, HeroY + 48, 26, FPal.AccentInk, 2.0);
+  ZFillRR(D, HeroX + 86, HeroY + 12, 58, 22, 11, FPal.Accent);
+  ZTextC(D, FText, '已选中', 10.5, HeroX + 86, HeroY + 12, 58, 22, FPal.AccentInk, True);
   if ItemIsMCP(It) then
     begin
-      ZFillRR(D, X + 98, Y + 26, 50, 22, 11, FPal.Surface);
-      ZTextC(D, FText, 'MCP', 11, X + 98, Y + 26, 50, 22, FPal.Accent);
+      ZFillRR(D, HeroX + 150, HeroY + 12, 46, 22, 11, FPal.Surface);
+      ZStrokeRR(D, HeroX + 150.5, HeroY + 12.5, 45, 21, 11, FPal.Border, 1);
+      ZTextC(D, FText, 'MCP', 10.5, HeroX + 150, HeroY + 12, 46, 22, FPal.Accent, True);
     end;
   ZTextL(D, FText, IntToStr(It.Width) + ' × ' + IntToStr(It.Height), 22,
-    X + 28, Y + 52, FPal.Text);
-  Meta := 'PNG  ·  ' + SnapFileSizeText(It.Bytes) + '  ·  ' + FormatItemTime(It.Created);
-  ZTextL(D, FText, Meta, 12.5, X + 250, Y + 64, FPal.TextMuted);
-  ZFillRR(D, X + W - 78, Y + 28, 52, 52, 13, FPal.Surface);
-  ZDrawIcon(D, icCamera, X + W - 52, Y + 54, 26, FPal.Accent, 1.7);
+    HeroX + 86, HeroY + 35, FPal.Text, True);
+  Meta := 'PNG 无损  ·  ' + SnapFileSizeText(It.Bytes) + '  ·  ' + FormatItemTime(It.Created);
+  ZTextL(D, FText, Meta, 11.5, HeroX + 86, HeroY + 72, FPal.TextMuted);
+  PillW := 102;
+  Fx := HeroX + HeroW - 18 - PillW;
+  ZFillRR(D, Fx, HeroY + 18, PillW, 28, 14, FPal.Surface);
+  ZStrokeRR(D, Fx + 0.5, HeroY + 18.5, PillW - 1, 27, 14, FPal.Border, 1);
+  ZTextC(D, FText, 'PNG · 本地', 11, Fx, HeroY + 18, PillW, 28, FPal.TextMuted, True);
 
-  // 16:10 stage with fitted full-resolution preview
-  StageX := X + 16; StageY := Y + 108; StageW := W - 32; StageH := 304;
-  ZFillRR(D, StageX, StageY, StageW, StageH, 12, FPal.SurfaceAlt);
+  // 16:10 stage with fitted full-resolution preview.
+  StageX := X + 16; StageY := Y + 118; StageW := W - 32; StageH := 290;
+  ZFillRRGradV(D, StageX, StageY, StageW, StageH, 12, FPal.Surface2, FPal.SurfaceAlt);
   ZStrokeRR(D, StageX + 0.5, StageY + 0.5, StageW - 1, StageH - 1, 12, FPal.Border, 1);
   if FPreview <> nil then
     begin
-      Sc := (StageW - 28) / FPreview.Width;
-      if (StageH - 28) / FPreview.Height < Sc then
-          Sc := (StageH - 28) / FPreview.Height;
+      Sc := (StageW - 36) / FPreview.Width;
+      if (StageH - 36) / FPreview.Height < Sc then
+          Sc := (StageH - 36) / FPreview.Height;
       Dw := FPreview.Width * Sc; Dh := FPreview.Height * Sc;
       Dx := StageX + (StageW - Dw) / 2; Dy := StageY + (StageH - Dh) / 2;
-      D.PushClip(RectV2(StageX + 8, StageY + 8, StageX + StageW - 8, StageY + StageH - 8));
+      ZFillRR(D, Dx + 2, Dy + 5, Dw, Dh, 6, ZColA(FPal.Shadow, 0.55));
+      D.PushClip(RectV2(Dx, Dy, Dx + Dw, Dy + Dh));
       D.DrawPicture(FPreview, RectV2(0, 0, FPreview.Width, FPreview.Height),
         RectV2(Dx, Dy, Dx + Dw, Dy + Dh), 1.0);
       D.PopClip;
+      ZStrokeRR(D, Dx - 0.5, Dy - 0.5, Dw + 1, Dh + 1, 4, FPal.BorderStrong, 1);
     end
   else
-    begin
-      ZDrawIcon(D, icCamera, StageX + StageW / 2, StageY + StageH / 2, 40, FPal.TextFaint, 1.5);
-    end;
+      ZDrawIcon(D, icCamera, StageX + StageW / 2, StageY + StageH / 2, 40, FPal.TextFaint, 1.7);
+  // Stage corner pills
+  ZFillRR(D, StageX + 12, StageY + StageH - 34, 92, 24, 12, ZColA(FPal.Surface, 0.94));
+  ZStrokeRR(D, StageX + 12.5, StageY + StageH - 33.5, 91, 23, 12, FPal.Border, 1);
+  ZTextC(D, FText, '适应窗口', 10.5, StageX + 12, StageY + StageH - 34, 92, 24, FPal.TextMuted, True);
+  ZFillRR(D, StageX + StageW - 92, StageY + StageH - 34, 80, 24, 12, ZColA(FPal.Surface, 0.94));
+  ZStrokeRR(D, StageX + StageW - 91.5, StageY + StageH - 33.5, 79, 23, 12, FPal.Border, 1);
+  ZTextC(D, FText, '原图预览', 10.5, StageX + StageW - 92, StageY + StageH - 34, 80, 24, FPal.TextMuted, True);
 
-  // Inspector strip (4 semantic columns)
+  // Inspector tiles (4 semantic info cards)
   InsY := Y + 420;
+  Fw := (W - 32 - 3 * 8) / 4;
   InfoCaps[0] := '格式'; InfoVals[0] := 'PNG 无损';
   InfoCaps[1] := '尺寸'; InfoVals[1] := IntToStr(It.Width) + ' × ' + IntToStr(It.Height) + ' px';
   InfoCaps[2] := '体积'; InfoVals[2] := SnapFileSizeText(It.Bytes);
   InfoCaps[3] := '创建时间'; InfoVals[3] := FormatItemTime(It.Created);
   for Col := 0 to 3 do
     begin
-      Fx := X + 22 + Col * ((W - 44) / 4);
-      ZTextL(D, FText, InfoCaps[Col], 11, Fx, InsY, FPal.TextMuted);
-      ZTextL(D, FText, InfoVals[Col], 13.5, Fx, InsY + 20, FPal.Text);
-      if Col > 0 then
-          ZBox(D, Fx - 12, InsY + 2, 1, 38, FPal.Border);
+      Fx := X + 16 + Col * (Fw + 8);
+      ZFillRR(D, Fx, InsY, Fw, 62, 10, FPal.Surface2);
+      ZStrokeRR(D, Fx + 0.5, InsY + 0.5, Fw - 1, 61, 10, FPal.Border, 1);
+      ZTextL(D, FText, InfoCaps[Col], 10.5, Fx + 12, InsY + 10, FPal.TextMuted);
+      ZTextL(D, FText, InfoVals[Col], 13.5, Fx + 12, InsY + 29, FPal.Text, True);
     end;
 
-  // Flux 66px icon action bar: six equal-width buttons.
-  ActY := Y + 488;
+  // Flux icon action bar: six equal-width buttons.
+  ActY := Y + 496;
   ZBox(D, X + 16, ActY, W - 32, 1, FPal.Border);
   Fw := (W - 32 - 5 * 8) / 6;
   for K := 0 to 5 do
     begin
       Fx := X + 16 + K * (Fw + 8);
-      Btn(D, Cmds[K], Fx, ActY + 16, Fw, 40, Labels[K], Styles[K], Icons[K]);
+      Btn(D, Cmds[K], Fx, ActY + 14, Fw, 42, Labels[K], Styles[K], Icons[K]);
     end;
 end;
 
 procedure TZSnapMainForm.PaintSettings(D: TDrawEngine);
 const
   ThemeCaps: array[0..1] of string = ('亮色', '暗色');
-  ThemeW: array[0..1] of Double = (96, 96);
   FmtCaps: array[0..2] of string = ('PNG', 'JPEG', 'WebP');
 var
   X, W, Y, H: Integer;
@@ -1149,383 +1347,271 @@ var
   ChipW: Double;
   SegX: Double;
   Active: Boolean;
-  TW: Double;
+  TW, PathX, PathW: Double;
   LabelStr: string;
-  Vx: Double;
-  Fx: Double;
-  SaveDirLabelW: Double;
+  TrackY, TrackH, ThumbH, ThumbY: Double;
+
+  procedure BeginCard(Icon: TZSIcon; const Title, Sub: string;
+    const C1, C2: TDEColor);
+  begin
+    ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+    ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.Border, 1);
+    ZFillRR(D, X + 14, Y + 11, 46, 46, 13, ZColA(FPal.Glow, 0.18));
+    ZFillRRGradH(D, X + 17, Y + 14, 40, 40, 12, C1, C2);
+    ZDrawIcon(D, Icon, X + 37, Y + 34, 20, FPal.AccentInk, 1.9);
+    ZTextL(D, FText, Title, 15, X + 70, Y + 12, FPal.Text, True);
+    ZTextL(D, FText, Sub, 11.5, X + 70, Y + 36, FPal.TextMuted);
+    ZBox(D, X + 16, Y + 62, W - 32, 1, FPal.Border);
+  end;
+
 begin
   DrawHeading(D, '设置', '所有选项即时生效并写入 %APPDATA%\Z-Snap\settings.ini');
   X := C_CONTENT_X; W := C_CONTENT_W;
   D.PushClip(RectV2(0, 148, Surface.Width, Surface.Height - C_STATUS_H));
 
   // --- card: hotkeys
-  Y := 156 - FSettingsScroll; H := 118;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  ZTextL(D, FText, '全局热键', 14, X + 18, Y + 12, FPal.Text);
-  ZTextL(D, FText, '按下即冻结屏幕进入框选；若组合被其他程序占用会自动回退到下一个可用预设', 12,
-    X + 18, Y + 36, FPal.TextMuted);
+  Y := 156 - FSettingsScroll; H := 136;
+  BeginCard(icKeyboard, '全局热键',
+    '按下即冻结屏幕进入框选；组合被占用时自动回退到下一个可用预设',
+    FPal.Accent, FPal.Violet);
   Cx := X + 18;
   for I := 0 to SnapHotkeyCount - 1 do
     begin
       LabelStr := SnapHotkeyDef(I).LabelText;
-      ChipW := ZTextW(FText, LabelStr, 12.5) + 30;
+      ChipW := ZTextW(FText, LabelStr, 12.5, True) + 32;
       Active := (I = FSettings.HotkeyIndex);
-      if Active then
-        begin
-          ZFillRR(D, Cx, Y + 64, ChipW, 34, 9, FPal.Accent);
-          ZTextC(D, FText, LabelStr, 12.5, Cx, Y + 64, ChipW, 34, FPal.AccentInk);
-        end
-      else
-        begin
-          if Hover(CMD_HOTKEY_BASE + I) then
-              ZFillRR(D, Cx, Y + 64, ChipW, 34, 9, FPal.SurfaceHover)
-          else
-              ZFillRR(D, Cx, Y + 64, ChipW, 34, 9, FPal.SurfaceAlt);
-          ZStrokeRR(D, Cx + 0.5, Y + 64.5, ChipW - 1, 33, 9, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, Cx, Y + 64, ChipW, 34, FPal.Text);
-        end;
-      AddHot(CMD_HOTKEY_BASE + I, Cx, Y + 64, ChipW, 34);
-      Cx := Cx + ChipW + 10;
+      SegBtn(D, CMD_HOTKEY_BASE + I, Cx, Y + 76, ChipW, 36, LabelStr, Active, 12.5);
+      Cx := Cx + ChipW + 8;
     end;
 
   // --- card: save & format
-  Y := 290 - FSettingsScroll; H := 206;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  // row 1: save dir
-  ZTextC(D, FText, '保存目录', 13.5, X + 18, Y + 14, 110, 32, FPal.Text);
-  D.PushClip(RectV2(X + 130, Y + 14, X + W - 190, Y + 46));
-  ZTextC(D, FText, AbbrevPath(FSettings.SaveDir), 12.5, X + 130, Y + 14, 520, 32, FPal.TextMuted);
+  Y := 304 - FSettingsScroll; H := 252;
+  BeginCard(icSave, '保存与输出', '截图格式、保存目录与自动化行为', FPal.Accent, FPal.Accent2);
+
+  // row 1: save dir in a framed field
+  ZTextL(D, FText, '保存目录', 13, X + 18, Y + 81, FPal.Text);
+  PathX := X + 132;
+  PathW := W - 132 - 18 - 64 - 8 - 76 - 12;
+  ZFillRR(D, PathX, Y + 72, PathW, 34, 8, FPal.Surface2);
+  ZStrokeRR(D, PathX + 0.5, Y + 72.5, PathW - 1, 33, 8, FPal.Border, 1);
+  D.PushClip(RectV2(PathX + 10, Y + 74, PathX + PathW - 10, Y + 106));
+  ZTextL(D, FText, AbbrevPath(FSettings.SaveDir), 12, PathX + 10, Y + 81, FPal.Text);
   D.PopClip;
-  Btn(D, CMD_OPEN_SAVEDIR, X + W - 18 - 64, Y + 15, 64, 30, '打开', 1);
-  Btn(D, CMD_SAVEDIR_CHANGE, X + W - 18 - 64 - 8 - 76, Y + 15, 76, 30, '更改…', 1);
-  ZBox(D, X + 18, Y + 58, W - 36, 1, FPal.Border);
-  // row 2: format
-  ZTextC(D, FText, '默认格式', 13.5, X + 18, Y + 70, 110, 32, FPal.Text);
-  SegX := X + 130;
+  Btn(D, CMD_OPEN_SAVEDIR, X + W - 18 - 64, Y + 73, 64, 32, '打开', 1);
+  Btn(D, CMD_SAVEDIR_CHANGE, X + W - 18 - 64 - 8 - 76, Y + 73, 76, 32, '更改…', 1);
+  ZBox(D, X + 16, Y + 116, W - 32, 1, FPal.Border);
+
+  // row 2: default format
+  ZTextL(D, FText, '默认格式', 13, X + 18, Y + 135, FPal.Text);
+  SegX := X + 132;
   for I := 0 to 2 do
     begin
       Active := Ord(FSettings.SaveFormat) = I;
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 70, 84, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 70.5, 83, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, FmtCaps[I], 12.5, SegX, Y + 70, 84, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_FORMAT_BASE + I) then
-              ZFillRR(D, SegX, Y + 70, 84, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 70, 84, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 70.5, 83, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, FmtCaps[I], 12.5, SegX, Y + 70, 84, 32, FPal.Text);
-        end;
-      AddHot(CMD_FORMAT_BASE + I, SegX, Y + 70, 84, 32);
-      SegX := SegX + 84 + 8;
+      SegBtn(D, CMD_FORMAT_BASE + I, SegX, Y + 126, 76, 34, FmtCaps[I], Active, 12);
+      SegX := SegX + 76 + 6;
     end;
-  ZTextC(D, FText, '无损 PNG 适合截图存档；JPEG / WebP 体积更小（质量 92）', 12,
-    SegX + 6, Y + 70, X + W - SegX - 24, 32, FPal.TextMuted);
-  ZBox(D, X + 18, Y + 112, W - 36, 1, FPal.Border);
-  // row 3: auto save
-  ZTextC(D, FText, '自动保存', 13.5, X + 18, Y + 120, 110, 30, FPal.Text);
-  Toggle(D, CMD_AUTOSAVE, X + 130, Y + 123, FSettings.AutoSave);
-  ZTextC(D, FText, '框选复制后同时把原图写入保存目录', 12.5, X + 188, Y + 120, 420, 30, FPal.TextMuted);
-  // row 4: auto copy
-  ZTextC(D, FText, '自动复制', 13.5, X + 18, Y + 164, 110, 30, FPal.Text);
-  Toggle(D, CMD_AUTOCOPY, X + 130, Y + 167, FSettings.AutoCopy);
-  ZTextC(D, FText, '框选保存时同时复制一份到剪贴板', 12.5, X + 188, Y + 164, 420, 30, FPal.TextMuted);
+  ZTextL(D, FText, '无损 PNG 适合截图存档；JPEG / WebP 体积更小（质量 92）', 12,
+    SegX + 8, Y + 132, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 170, W - 32, 1, FPal.Border);
+
+  // row 3: auto save / auto copy
+  ZTextL(D, FText, '自动保存', 13, X + 18, Y + 191, FPal.Text);
+  Toggle(D, CMD_AUTOSAVE, X + 132, Y + 180, FSettings.AutoSave);
+  ZTextL(D, FText, '框选复制后同时把原图写入保存目录', 12, X + 190, Y + 182, FPal.TextMuted);
+  ZTextL(D, FText, '自动复制', 13, X + 18, Y + 225, FPal.Text);
+  Toggle(D, CMD_AUTOCOPY, X + 132, Y + 214, FSettings.AutoCopy);
+  ZTextL(D, FText, '框选保存时同时复制一份到剪贴板', 12, X + 190, Y + 216, FPal.TextMuted);
 
   // --- card: appearance, history & animated capture
-  Y := 512 - FSettingsScroll; H := 244;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  ZTextC(D, FText, '界面主题', 13.5, X + 18, Y + 12, 110, 32, FPal.Text);
-  SegX := X + 130;
+  Y := 568 - FSettingsScroll; H := 312;
+  BeginCard(icPalette, '外观、历史与动图',
+    '亮 / 暗双主题、历史保留数与 DX11 / GDI 动图采集参数',
+    FPal.Violet, FPal.Accent);
+
+  // theme
+  ZTextL(D, FText, '界面主题', 13, X + 18, Y + 82, FPal.Text);
+  SegX := X + 132;
   for I := 0 to 1 do
     begin
       Active := Ord(FSettings.ThemeOpt) = I;
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 12, ThemeW[I], 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ThemeW[I] - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, ThemeCaps[I], 12.5, SegX, Y + 12, ThemeW[I], 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_THEME_BASE + I) then
-              ZFillRR(D, SegX, Y + 12, ThemeW[I], 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 12, ThemeW[I], 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ThemeW[I] - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, ThemeCaps[I], 12.5, SegX, Y + 12, ThemeW[I], 32, FPal.Text);
-        end;
-      AddHot(CMD_THEME_BASE + I, SegX, Y + 12, ThemeW[I], 32);
-      SegX := SegX + ThemeW[I] + 8;
+      SegBtn(D, CMD_THEME_BASE + I, SegX, Y + 72, 76, 32, ThemeCaps[I], Active, 12);
+      SegX := SegX + 76 + 6;
     end;
-  ZTextC(D, FText, '只提供亮色与暗色两套主题，不设皮肤；右上角月亮 / 太阳可随时切换', 12,
-    SegX + 6, Y + 12, X + W - SegX - 24, 32, FPal.TextMuted);
+  ZTextL(D, FText, '只提供亮 / 暗两套主题，不设皮肤；右上角一键切换', 12,
+    SegX + 6, Y + 78, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 114, W - 32, 1, FPal.Border);
 
-  ZBox(D, X + 18, Y + 56, W - 36, 1, FPal.Border);
-  ZTextC(D, FText, '历史保留数', 13.5, X + 18, Y + 66, 110, 30, FPal.Text);
-  Btn(D, CMD_HIST_MINUS, X + 130, Y + 67, 30, 30, '', 1, icMinusSmall);
-  Vx := X + 168;
-  ZTextC(D, FText, IntToStr(FSettings.HistoryLimit) + ' 张', 13, Vx, Y + 66, 76, 30, FPal.Text);
-  Btn(D, CMD_HIST_PLUS, X + 252, Y + 67, 30, 30, '', 1, icPlus);
-  ZTextC(D, FText, '超出上限时自动清理最旧的截图文件（20–500）', 12, X + 300, Y + 66, 440, 30, FPal.TextMuted);
+  // history limit
+  ZTextL(D, FText, '历史保留数', 13, X + 18, Y + 135, FPal.Text);
+  Btn(D, CMD_HIST_MINUS, X + 132, Y + 125, 30, 30, '', 1, icMinusSmall);
+  ZTextC(D, FText, IntToStr(FSettings.HistoryLimit) + ' 张', 13, X + 168, Y + 125, 76, 30, FPal.Text, True);
+  Btn(D, CMD_HIST_PLUS, X + 250, Y + 125, 30, 30, '', 1, icPlus);
+  ZTextL(D, FText, '超出上限时自动清理最旧的截图文件（20–500）', 12,
+    X + 300, Y + 130, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 166, W - 32, 1, FPal.Border);
 
-  ZBox(D, X + 18, Y + 102, W - 36, 1, FPal.Border);
-  ZTextC(D, FText, '数据目录', 13.5, X + 18, Y + 108, 110, 32, FPal.Text);
-  Btn(D, CMD_DATADIR, X + 130, Y + 112, 132, 30, '打开数据目录', 1, icFolder);
-  ZTextC(D, FText, AbbrevPath(SnapAppDataDir), 12, X + 274, Y + 108, 480, 32, FPal.TextMuted);
+  // data dir
+  ZTextL(D, FText, '数据目录', 13, X + 18, Y + 188, FPal.Text);
+  Btn(D, CMD_DATADIR, X + 132, Y + 176, 136, 32, '打开数据目录', 1, icFolder);
+  D.PushClip(RectV2(X + 282, Y + 178, X + W - 20, Y + 208));
+  ZTextL(D, FText, AbbrevPath(SnapAppDataDir), 12, X + 282, Y + 185, FPal.TextMuted);
+  D.PopClip;
+  ZBox(D, X + 16, Y + 218, W - 32, 1, FPal.Border);
 
-  ZBox(D, X + 18, Y + 150, W - 36, 1, FPal.Border);
-  // row: animated GIF fps + palette colours
-  ZTextC(D, FText, '动图录制', 13.5, X + 18, Y + 158, 110, 32, FPal.Text);
-  SegX := X + 130;
+  // animated gif fps + palette colours
+  ZTextL(D, FText, '动图录制', 13, X + 18, Y + 239, FPal.Text);
+  SegX := X + 132;
   for I := 0 to 3 do
     begin
       Active := FSettings.GifFps = GifFpsTable[I];
-      ChipW := 58;
       LabelStr := IntToStr(GifFpsTable[I]) + ' fps';
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 158, ChipW, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_GIF_FPS_BASE + I) then
-              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 158, ChipW, 32, FPal.Text);
-        end;
-      AddHot(CMD_GIF_FPS_BASE + I, SegX, Y + 158, ChipW, 32);
-      SegX := SegX + ChipW + 6;
+      SegBtn(D, CMD_GIF_FPS_BASE + I, SegX, Y + 228, 54, 32, LabelStr, Active, 11.5);
+      SegX := SegX + 54 + 4;
     end;
-  SegX := SegX + 8;
+  SegX := SegX + 10;
   for I := 0 to 2 do
     begin
       Active := FSettings.GifColors = GifColorTable[I];
-      ChipW := 64;
       LabelStr := IntToStr(GifColorTable[I]) + ' 色';
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 158, ChipW, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_GIF_COLOR_BASE + I) then
-              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 158, ChipW, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 158.5, ChipW - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 158, ChipW, 32, FPal.Text);
-        end;
-      AddHot(CMD_GIF_COLOR_BASE + I, SegX, Y + 158, ChipW, 32);
-      SegX := SegX + ChipW + 6;
+      SegBtn(D, CMD_GIF_COLOR_BASE + I, SegX, Y + 228, 60, 32, LabelStr, Active, 11.5);
+      SegX := SegX + 60 + 4;
     end;
-  ZTextC(D, FText, '最长 ' + IntToStr(FSettings.GifMaxSeconds) + ' 秒 · 自动按实测帧间隔回放', 12, SegX + 2, Y + 158, X + W - SegX - 20, 32, FPal.TextMuted);
-  // row: capture engine choice
-  ZTextC(D, FText, '捕获引擎', 13.5, X + 18, Y + 202, 110, 32, FPal.Text);
-  SegX := X + 130;
+  ZTextL(D, FText, '最长 ' + IntToStr(FSettings.GifMaxSeconds) + ' 秒 · 按实测帧间隔回放', 12,
+    SegX + 8, Y + 234, FPal.TextMuted);
+
+  // capture engine
+  ZTextL(D, FText, '捕获引擎', 13, X + 18, Y + 283, FPal.Text);
+  SegX := X + 132;
   for I := 0 to 2 do
     begin
       Active := Ord(FSettings.GifBackend) = I;
-      if I = 0 then ChipW := 86 else if I = 1 then ChipW := 150 else ChipW := 106;
+      if I = 0 then ChipW := 74 else if I = 1 then ChipW := 128 else ChipW := 96;
       LabelStr := GifBackendCaps[I];
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 202, ChipW, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 202.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 202, ChipW, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_GIF_BACKEND_BASE + I) then
-              ZFillRR(D, SegX, Y + 202, ChipW, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 202, ChipW, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 202.5, ChipW - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 202, ChipW, 32, FPal.Text);
-        end;
-      AddHot(CMD_GIF_BACKEND_BASE + I, SegX, Y + 202, ChipW, 32);
+      SegBtn(D, CMD_GIF_BACKEND_BASE + I, SegX, Y + 272, ChipW, 32, LabelStr, Active, 11.5);
       SegX := SegX + ChipW + 6;
     end;
-  ZTextC(D, FText, '自动优先 DX11 桌面复制，旧系统回退 GDI · 支持多显示器', 12, SegX + 2, Y + 202, X + W - SegX - 20, 32, FPal.TextMuted);
+  ZTextL(D, FText, '自动优先 DX11 桌面复制，旧系统回退 GDI · 支持多显示屏', 12,
+    SegX + 6, Y + 278, FPal.TextMuted);
 
   // --- card: video recording (H.264 / H.265 + MP4 / MKV + system audio)
-  Y := 772 - FSettingsScroll; H := 236;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  // row 1: codec
-  ZTextC(D, FText, '视频编码', 13.5, X + 18, Y + 12, 110, 32, FPal.Text);
-  SegX := X + 130;
+  Y := 892 - FSettingsScroll; H := 268;
+  BeginCard(icVideo, '视频录制',
+    'H.264 / H.265 纯 Pascal 编码、MP4 / MKV 容器与 MiniAudio 系统声音',
+    FPal.Accent2, FPal.Info);
+
+  // codec + container
+  ZTextL(D, FText, '视频编码', 13, X + 18, Y + 82, FPal.Text);
+  SegX := X + 132;
   for I := 0 to 1 do
     begin
       Active := Ord(FSettings.VideoCodec) = I;
-      ChipW := 92;
       if I = 0 then LabelStr := 'H.264' else LabelStr := 'H.265';
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 12, ChipW, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_VID_CODEC_BASE + I) then
-              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 12, ChipW, 32, FPal.Text);
-        end;
-      AddHot(CMD_VID_CODEC_BASE + I, SegX, Y + 12, ChipW, 32);
-      SegX := SegX + ChipW + 8;
+      SegBtn(D, CMD_VID_CODEC_BASE + I, SegX, Y + 72, 74, 32, LabelStr, Active, 12);
+      SegX := SegX + 74 + 6;
     end;
-  // container choice on same row
-  SegX := SegX + 14;
+  SegX := SegX + 16;
   for I := 0 to 1 do
     begin
       Active := Ord(FSettings.VideoContainer) = I;
-      ChipW := 74;
       if I = 0 then LabelStr := 'MP4' else LabelStr := 'MKV';
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 12, ChipW, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_VID_CONTAINER_BASE + I) then
-              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 12, ChipW, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 12.5, ChipW - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 12, ChipW, 32, FPal.Text);
-        end;
-      AddHot(CMD_VID_CONTAINER_BASE + I, SegX, Y + 12, ChipW, 32);
-      SegX := SegX + ChipW + 6;
+      SegBtn(D, CMD_VID_CONTAINER_BASE + I, SegX, Y + 72, 62, 32, LabelStr, Active, 12);
+      SegX := SegX + 62 + 6;
     end;
-  ZTextC(D, FText, 'H.264 兼容最好 · H.265 同画质体积更小 · 纯 Pascal 编码', 12, SegX + 4, Y + 12, X + W - SegX - 16, 32, FPal.TextMuted);
+  ZTextL(D, FText, 'H.264 兼容最好 · H.265 体积更小 · 纯 Pascal 编码', 12,
+    SegX + 8, Y + 78, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 114, W - 32, 1, FPal.Border);
 
-  ZBox(D, X + 18, Y + 52, W - 36, 1, FPal.Border);
-  // row 2: fps
-  ZTextC(D, FText, '视频帧率', 13.5, X + 18, Y + 60, 110, 32, FPal.Text);
-  SegX := X + 130;
+  // fps
+  ZTextL(D, FText, '视频帧率', 13, X + 18, Y + 134, FPal.Text);
+  SegX := X + 132;
   for I := 0 to 3 do
     begin
       Active := FSettings.VideoFps = VideoFpsTable[I];
-      ChipW := 62;
       LabelStr := IntToStr(VideoFpsTable[I]) + ' fps';
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 60, ChipW, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 60.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 60, ChipW, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_VID_FPS_BASE + I) then
-              ZFillRR(D, SegX, Y + 60, ChipW, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 60, ChipW, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 60.5, ChipW - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 60, ChipW, 32, FPal.Text);
-        end;
-      AddHot(CMD_VID_FPS_BASE + I, SegX, Y + 60, ChipW, 32);
-      SegX := SegX + ChipW + 6;
+      SegBtn(D, CMD_VID_FPS_BASE + I, SegX, Y + 124, 58, 32, LabelStr, Active, 11.5);
+      SegX := SegX + 58 + 6;
     end;
-  ZTextC(D, FText, '最长 ' + IntToStr(FSettings.VideoMaxSeconds) + ' 秒后自动停止 · 录后自动进入时间线编辑', 12, SegX + 4, Y + 60, X + W - SegX - 16, 32, FPal.TextMuted);
+  ZTextL(D, FText, '最长 ' + IntToStr(FSettings.VideoMaxSeconds) + ' 秒后自动停止 · 录后进入时间线编辑', 12,
+    SegX + 8, Y + 130, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 166, W - 32, 1, FPal.Border);
 
-  ZBox(D, X + 18, Y + 100, W - 36, 1, FPal.Border);
-  // row 3: bitrate
-  ZTextC(D, FText, '目标码率', 13.5, X + 18, Y + 108, 110, 32, FPal.Text);
-  SegX := X + 130;
+  // bitrate
+  ZTextL(D, FText, '目标码率', 13, X + 18, Y + 186, FPal.Text);
+  SegX := X + 132;
   for I := 0 to 4 do
     begin
       Active := FSettings.VideoBitrateKbps = VideoBitrateTable[I];
-      ChipW := 76;
       LabelStr := SnapVideoBitrateLabel(VideoBitrateTable[I]);
-      if Active then
-        begin
-          ZFillRR(D, SegX, Y + 108, ChipW, 32, 8, FPal.AccentSoft2);
-          ZStrokeRR(D, SegX + 0.5, Y + 108.5, ChipW - 1, 31, 8, FPal.Accent, 1.2);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 108, ChipW, 32, FPal.Accent);
-        end
-      else
-        begin
-          if Hover(CMD_VID_BITRATE_BASE + I) then
-              ZFillRR(D, SegX, Y + 108, ChipW, 32, 8, FPal.SurfaceHover)
-          else
-              ZFillRR(D, SegX, Y + 108, ChipW, 32, 8, FPal.SurfaceAlt);
-          ZStrokeRR(D, SegX + 0.5, Y + 108.5, ChipW - 1, 31, 8, FPal.Border, 1);
-          ZTextC(D, FText, LabelStr, 12.5, SegX, Y + 108, ChipW, 32, FPal.Text);
-        end;
-      AddHot(CMD_VID_BITRATE_BASE + I, SegX, Y + 108, ChipW, 32);
-      SegX := SegX + ChipW + 6;
+      SegBtn(D, CMD_VID_BITRATE_BASE + I, SegX, Y + 176, 76, 32, LabelStr, Active, 11.5);
+      SegX := SegX + 76 + 6;
     end;
-  ZTextC(D, FText, '码率越高越清晰、文件越大；录制时按 QP 保画质，导出编辑可用 ABR', 12, SegX + 4, Y + 108, X + W - SegX - 16, 32, FPal.TextMuted);
+  ZTextL(D, FText, '码率越高越清晰、文件越大；导出编辑可用 ABR', 12,
+    SegX + 8, Y + 182, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 218, W - 32, 1, FPal.Border);
 
-  ZBox(D, X + 18, Y + 148, W - 36, 1, FPal.Border);
-  // row 4: system audio
-  ZTextC(D, FText, '系统声音', 13.5, X + 18, Y + 156, 110, 32, FPal.Text);
-  Toggle(D, CMD_VID_AUDIO, X + 130, Y + 160, FSettings.VideoAudioEnabled);
-  ZTextC(D, FText, '录制时通过 MiniAudio WASAPI 环回实时采集系统声音并与画面同步混入；无音频设备时自动降级为无声视频', 12.5, X + 188, Y + 156, X + W - X - 208, 32, FPal.TextMuted);
+  // system audio
+  ZTextL(D, FText, '系统声音', 13, X + 18, Y + 238, FPal.Text);
+  Toggle(D, CMD_VID_AUDIO, X + 132, Y + 230, FSettings.VideoAudioEnabled);
+  ZTextL(D, FText, 'MiniAudio WASAPI 环回采集系统声音并与画面同步；无音频设备自动降级无声', 12,
+    X + 190, Y + 234, FPal.TextMuted);
 
   // --- card: PaintFE host editor (deep edit handoff)
-  Y := 1020 - FSettingsScroll; H := 122;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  ZTextC(D, FText, 'PaintFE 编辑器', 13.5, X + 18, Y + 14, 130, 32, FPal.Text);
-  D.PushClip(RectV2(X + 158, Y + 14, X + W - 196, Y + 46));
+  Y := 1172 - FSettingsScroll; H := 150;
+  BeginCard(icBrush, '图片编辑器',
+    '连接 PaintFE-LF，点「完成并返回」后自动写回 Z-Snap',
+    FPal.Violet, FPal.Accent);
+  PathX := X + 18;
+  PathW := W - 18 - 72 - 8 - 72 - 12 - 18;
+  ZFillRR(D, PathX, Y + 72, PathW, 32, 8, FPal.Surface2);
+  ZStrokeRR(D, PathX + 0.5, Y + 72.5, PathW - 1, 31, 8, FPal.Border, 1);
+  D.PushClip(RectV2(PathX + 10, Y + 74, PathX + PathW - 10, Y + 104));
   LabelStr := ResolvePaintFEExe;
   if LabelStr = '' then
-      ZTextC(D, FText, '未配置 · 点击「选择…」指定 PaintFE-LF（带「完成并返回」的版本）', 12.5,
-        X + 158, Y + 14, 620, 32, FPal.TextMuted)
+      ZTextL(D, FText, '未配置 · 点击「选择…」指定 PaintFE-LF（带「完成并返回」的版本）', 12,
+        PathX + 10, Y + 79, FPal.TextMuted)
   else
-      ZTextC(D, FText, AbbrevPath(LabelStr), 12.5, X + 158, Y + 14, 620, 32, FPal.TextMuted);
+      ZTextL(D, FText, AbbrevPath(LabelStr), 12, PathX + 10, Y + 79, FPal.Text);
   D.PopClip;
-  Btn(D, CMD_PAINTFE_AUTO, X + W - 18 - 72, Y + 15, 72, 30, '自动探测', 1);
-  Btn(D, CMD_PAINTFE_CHOOSE, X + W - 18 - 72 - 8 - 72, Y + 15, 72, 30, '选择…', 1);
-  ZBox(D, X + 18, Y + 58, W - 36, 1, FPal.Border);
-  ZTextC(D, FText, '截完图或选中历史记录后点「编辑」即可交给 PaintFE 深度编辑；在编辑器中点「完成并返回」（Ctrl+Enter）后自动把结果写回 Z-Snap。', 12.5, X + 18, Y + 64, W - 36, 44, FPal.TextMuted);
+  Btn(D, CMD_PAINTFE_CHOOSE, X + W - 18 - 72 - 8 - 72, Y + 72, 72, 32, '选择…', 1);
+  Btn(D, CMD_PAINTFE_AUTO, X + W - 18 - 72, Y + 72, 72, 32, '自动探测', 1);
+  ZBox(D, X + 16, Y + 114, W - 32, 1, FPal.Border);
+  ZTextL(D, FText, '选图后点「编辑」交给 PaintFE-LF 深度编辑；在编辑器内点「完成并返回」（Ctrl+Enter）后自动写回 Z-Snap。', 12,
+    X + 18, Y + 122, FPal.TextMuted);
 
   // --- card: Z-Shotcut-LF video editor (advanced video edit handoff)
-  Y := 1152 - FSettingsScroll; H := 122;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  ZTextC(D, FText, '视频编辑器', 13.5, X + 18, Y + 14, 130, 32, FPal.Text);
-  D.PushClip(RectV2(X + 158, Y + 14, X + W - 196, Y + 46));
+  Y := 1334 - FSettingsScroll; H := 150;
+  BeginCard(icVideo, '视频编辑器',
+    '连接 Z-Shotcut-LF 多轨剪辑，导出后自动载回 Z-Snap 时间线',
+    FPal.Accent, FPal.Accent2);
+  PathX := X + 18;
+  PathW := W - 18 - 72 - 8 - 72 - 12 - 18;
+  ZFillRR(D, PathX, Y + 72, PathW, 32, 8, FPal.Surface2);
+  ZStrokeRR(D, PathX + 0.5, Y + 72.5, PathW - 1, 31, 8, FPal.Border, 1);
+  D.PushClip(RectV2(PathX + 10, Y + 74, PathX + PathW - 10, Y + 104));
   LabelStr := ResolveShotcutVideoExe(FSettings.ShotcutExe);
   if LabelStr = '' then
-      ZTextC(D, FText, '未配置 · 点击「选择…」指定 Z-Shotcut-LF 的 shotcut.exe（便携版 app 目录）', 12.5,
-        X + 158, Y + 14, 620, 32, FPal.TextMuted)
+      ZTextL(D, FText, '未配置 · 点击「选择…」指定 Z-Shotcut-LF 的 shotcut.exe（便携版 app 目录）', 12,
+        PathX + 10, Y + 79, FPal.TextMuted)
   else
-      ZTextC(D, FText, AbbrevPath(LabelStr), 12.5, X + 158, Y + 14, 620, 32, FPal.TextMuted);
+      ZTextL(D, FText, AbbrevPath(LabelStr), 12, PathX + 10, Y + 79, FPal.Text);
   D.PopClip;
-  Btn(D, CMD_SHOTCUT_AUTO, X + W - 18 - 72, Y + 15, 72, 30, '自动探测', 1);
-  Btn(D, CMD_SHOTCUT_CHOOSE, X + W - 18 - 72 - 8 - 72, Y + 15, 72, 30, '选择…', 1);
-  ZBox(D, X + 18, Y + 58, W - 36, 1, FPal.Border);
-  ZTextC(D, FText, '录完视频进入 Z-Snap 时间线后点「高级编辑…」交给 Z-Shotcut-LF 多轨剪辑；在编辑器中点「完成并导出并返回」（Ctrl+Enter）后自动把导出视频载回 Z-Snap。', 12.5, X + 18, Y + 64, W - 36, 44, FPal.TextMuted);
+  Btn(D, CMD_SHOTCUT_CHOOSE, X + W - 18 - 72 - 8 - 72, Y + 72, 72, 32, '选择…', 1);
+  Btn(D, CMD_SHOTCUT_AUTO, X + W - 18 - 72, Y + 72, 72, 32, '自动探测', 1);
+  ZBox(D, X + 16, Y + 114, W - 32, 1, FPal.Border);
+  ZTextL(D, FText, '录完视频进入时间线后点「高级编辑…」交给 Z-Shotcut-LF 多轨剪辑；点「完成并导出并返回」（Ctrl+Enter）后自动载回。', 12,
+    X + 18, Y + 122, FPal.TextMuted);
+
+  // Scroll indicator (fixed track, proportional thumb)
+  TrackY := 160;
+  TrackH := Surface.Height - 190;
+  ThumbH := TrackH * (TrackH / 1330);
+  if ThumbH < 56 then ThumbH := 56;
+  ThumbY := TrackY + (FSettingsScroll / C_SETTINGS_SCROLL_MAX) * (TrackH - ThumbH);
+  ZFillRR(D, Surface.Width - 12, TrackY, 4, TrackH, 2, FPal.SurfaceAlt);
+  if FSettingsScroll > 0 then
+      ZFillRR(D, Surface.Width - 12, ThumbY, 4, ThumbH, 2, FPal.BorderStrong);
 
   D.PopClip;
-  // scroll indicator
-  if FSettingsScroll > 0 then
-    begin
-      Fx := Surface.Width - 14;
-      ZFillRR(D, Fx, 160, 4, Surface.Height - 190, 2, FPal.SurfaceAlt);
-      ZFillRR(D, Fx, 160 + (Surface.Height - 190) * (FSettingsScroll / 560.0), 4, 60, 2, FPal.Accent);
-    end;
 end;
 
 procedure TZSnapMainForm.PaintMCP(D: TDrawEngine);
@@ -1533,83 +1619,123 @@ const
   ToolNames: array[0..5] of string = ('zsnap_capture', 'zsnap_list_displays', 'zsnap_history_list',
     'zsnap_history_get', 'zsnap_history_delete', 'zsnap_capabilities');
   ToolDescs: array[0..5] of string = (
-    '抓屏：mode=full / monitor / rect / region，返回图片并可选择保存或复制',
-    '列出全部显示器与虚拟桌面边界、主屏标记',
-    '读取本机截图历史列表（分页、按时间倒序）',
-    '按 id 读取历史截图的 PNG 内容（base64 图片）',
-    '按 id 删除一条历史截图及其文件',
+    '实时抓屏：full / monitor / rect / region',
+    '列出全部显示器与多屏虚拟桌面边界',
+    '读取本机截图历史（分页、倒序）',
+    '按 id 读取历史 PNG 原图（base64）',
+    '按 id 删除历史截图及其文件',
     '返回服务端版本、能力与端口信息');
+  ToolIcons: array[0..5] of TZSIcon = (icCamera, icSelect, icHistory, icCopy, icTrash, icMCP);
 var
-  X, W, Y, H, I: Integer;
-  Cx, Cy: Double;
-  Endpoint: string;
+  X, W, Y, H, I, Row, Col: Integer;
+  X0, ColW, CardW, CardH, Fx: Double;
+  Endpoint, PillTxt: string;
   Code: array[0..6] of string;
+  C1, C2: TDEColor;
 begin
   DrawHeading(D, 'MCP 服务', '把 Z-Snap 的抓屏与历史库作为 MCP 工具暴露给本机 AI 客户端');
   X := C_CONTENT_X; W := C_CONTENT_W;
 
-  // hero card
-  Y := 156; H := 132;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  Cx := X + 34; Cy := Y + 44;
+  // --- hero status card with gradient head band
+  Y := 156; H := 150;
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZFillRRGradV(D, X + 1, Y + 1, W - 2, H - 2, C_CARD_R - 1, FPal.HeroBg, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.HeroBorder, 1);
+  ZCircleStroke(D, X + W - 84, Y + 74, 62, ZColA(FPal.Accent, 0.08), 1.5);
+  ZCircleStroke(D, X + W - 84, Y + 74, 40, ZColA(FPal.Accent2, 0.10), 1.5);
+
   if FMCPRunning then
     begin
-      ZCircleFill(D, Cx, Cy, 13, FPal.SuccessSoft);
-      ZCircleFill(D, Cx, Cy, 6, FPal.Success);
+      ZFillRR(D, X + 18, Y + 22, 62, 62, 17, ZColA(FPal.Glow, 0.22));
+      ZFillRRGradH(D, X + 22, Y + 26, 56, 56, 15, FPal.Accent, FPal.Violet);
+      ZDrawIcon(D, icMCP, X + 50, Y + 54, 28, FPal.AccentInk, 2.0);
+      ZTextL(D, FText, 'MCP 服务运行中', 20, X + 98, Y + 24, FPal.Text, True);
+      ZTextL(D, FText, '本机 AI 客户端可调用 6 个工具：实时抓屏、交互框选、显示器枚举与历史读取', 12.5,
+        X + 98, Y + 56, FPal.TextMuted);
     end
   else
     begin
-      ZCircleFill(D, Cx, Cy, 13, FPal.SurfaceAlt);
-      ZCircleFill(D, Cx, Cy, 6, FPal.TextFaint);
+      ZFillRR(D, X + 22, Y + 26, 56, 56, 15, FPal.SurfaceAlt);
+      ZStrokeRR(D, X + 22.5, Y + 26.5, 55, 55, 15, FPal.Border, 1);
+      ZDrawIcon(D, icMCP, X + 50, Y + 54, 28, FPal.TextMuted, 2.0);
+      ZTextL(D, FText, 'MCP 服务未启动', 20, X + 98, Y + 24, FPal.Text, True);
+      ZTextL(D, FText, '服务已停止。点击右侧按钮启动 HTTP MCP 服务（仅监听 127.0.0.1）', 12.5,
+        X + 98, Y + 56, FPal.TextMuted);
     end;
-  if FMCPRunning then
-      ZTextL(D, FText, 'MCP 服务运行中', 17, X + 58, Y + 30, FPal.Text)
-  else
-      ZTextL(D, FText, 'MCP 服务未启动', 17, X + 58, Y + 30, FPal.Text);
-  if FMCPRunning then
-      ZTextL(D, FText, '本机 AI 客户端可调用 6 个工具：实时抓屏、交互框选、显示器枚举与历史读取', 12.5,
-        X + 58, Y + 58, FPal.TextMuted)
-  else
-    begin
-      ZTextL(D, FText, '服务当前已停止。点击右侧按钮启动 HTTP MCP 服务（仅监听 127.0.0.1）', 12.5,
-        X + 58, Y + 58, FPal.TextMuted);
-      if FMCPError <> '' then
-        ZTextL(D, FText, FMCPError, 12, X + 58, Y + 78, FPal.Danger);
-    end;
-  Endpoint := 'HTTP  http://127.0.0.1:' + IntToStr(C_ZSnap_MCP_HTTP_PORT) + C_ZSnap_MCP_HTTP_PATH;
-  ZFillRR(D, X + 58, Y + 88, ZTextW(FText, Endpoint, 12.5) + 24, 30, 15, FPal.SurfaceAlt);
-  ZStrokeRR(D, X + 58.5, Y + 88.5, ZTextW(FText, Endpoint, 12.5) + 23, 29, 15, FPal.Border, 1);
-  ZTextC(D, FText, Endpoint, 12.5, X + 58, Y + 88, ZTextW(FText, Endpoint, 12) + 24, 30, FPal.Accent);
-  if FMCPRunning then
-      Btn(D, CMD_MCP_TOGGLE, X + W - 18 - 108, Y + 22, 108, 34, '停止服务', 2)
-  else
-      Btn(D, CMD_MCP_TOGGLE, X + W - 18 - 108, Y + 22, 108, 34, '启动服务', 0);
+  if (not FMCPRunning) and (FMCPError <> '') then
+      ZTextL(D, FText, FMCPError, 11.5, X + 98, Y + 122, FPal.Danger);
 
-  // tools card
-  Y := 304; H := 248;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  ZTextL(D, FText, '可用工具', 14, X + 18, Y + 12, FPal.Text);
-  ZTextR(D, FText, 'JSON-RPC 2.0 · Streamable HTTP', 12, X + 18, Y + 12, W - 36, 20, FPal.TextMuted);
+  Endpoint := 'HTTP  http://127.0.0.1:' + IntToStr(C_ZSnap_MCP_HTTP_PORT) + C_ZSnap_MCP_HTTP_PATH;
+  Fx := ZTextW(FText, Endpoint, 12, True) + 28;
+  ZFillRR(D, X + 98, Y + 86, Fx, 30, 15, FPal.Surface);
+  ZStrokeRR(D, X + 98.5, Y + 86.5, Fx - 1, 29, 15, FPal.Border, 1);
+  ZTextC(D, FText, Endpoint, 12, X + 98, Y + 86, Fx, 30, FPal.Accent, True);
+
+  if FMCPRunning then
+      Btn(D, CMD_MCP_TOGGLE, X + W - 18 - 116, Y + 26, 116, 38, '停止服务', 2, icClose)
+  else
+      Btn(D, CMD_MCP_TOGGLE, X + W - 18 - 116, Y + 26, 116, 38, '启动服务', 0, icMCP);
+
+  // protocol chips bottom right
+  PillTxt := 'Streamable HTTP';
+  Fx := ZTextW(FText, PillTxt, 10.5, True) + 22;
+  ZFillRR(D, X + W - 18 - Fx, Y + 102, Fx, 26, 13, FPal.Surface);
+  ZStrokeRR(D, X + W - 18 - Fx + 0.5, Y + 102.5, Fx - 1, 25, 13, FPal.Border, 1);
+  ZTextC(D, FText, PillTxt, 10.5, X + W - 18 - Fx, Y + 102, Fx, 26, FPal.TextMuted, True);
+  PillTxt := 'JSON-RPC 2.0';
+  Fx := ZTextW(FText, PillTxt, 10.5, True) + 22;
+  ZFillRR(D, X + W - 18 - 8 - ZTextW(FText, 'Streamable HTTP', 10.5, True) - 22 - Fx, Y + 102, Fx, 26, 13, FPal.Surface);
+  ZStrokeRR(D, X + W - 18 - 8 - ZTextW(FText, 'Streamable HTTP', 10.5, True) - 22 - Fx + 0.5, Y + 102.5, Fx - 1, 25, 13, FPal.Border, 1);
+  ZTextC(D, FText, PillTxt, 10.5, X + W - 18 - 8 - ZTextW(FText, 'Streamable HTTP', 10.5, True) - 22 - Fx, Y + 102, Fx, 26, FPal.TextMuted, True);
+
+  // --- tools card: 2 columns x 3 compact tool cards
+  Y := 318; H := 238;
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.Border, 1);
+  ZTextL(D, FText, '可用工具', 15, X + 18, Y + 14, FPal.Text, True);
+  Fx := ZTextW(FText, '可用工具', 15, True);
+  ZFillRR(D, X + 18 + Fx + 9, Y + 15, 28, 22, 11, FPal.AccentSoft);
+  ZTextC(D, FText, '6', 10.5, X + 18 + Fx + 9, Y + 15, 28, 22, FPal.Accent, True);
+  ZTextR(D, FText, 'JSON-RPC 2.0  ·  Streamable HTTP', 11.5, X + 18, Y + 17, W - 36, 18, FPal.TextMuted);
+  ZBox(D, X + 16, Y + 50, W - 32, 1, FPal.Border);
+
+  ColW := (W - 36 - 10) / 2;
+  CardW := ColW; CardH := 52;
   for I := 0 to 5 do
     begin
-      Cy := Y + 44 + I * 31;
-      if I mod 2 = 0 then
-          ZFillRR(D, X + 12, Cy, W - 24, 28, 6, FPal.SurfaceAlt);
-      ZTextC(D, FText, ToolNames[I], 12.5, X + 20, Cy, 196, 28, FPal.Accent);
-      ZTextC(D, FText, ToolDescs[I], 12.5, X + 222, Cy, W - 240, 28, FPal.TextMuted);
+      Row := I div 2;
+      Col := I mod 2;
+      X0 := X + 18 + Col * (ColW + 10);
+      Fx := Y + 58 + Row * 58;
+      ZFillRR(D, X0, Fx, CardW, CardH, 10, FPal.Surface2);
+      ZStrokeRR(D, X0 + 0.5, Fx + 0.5, CardW - 1, CardH - 1, 10, FPal.Border, 1);
+      if I mod 3 = 0 then begin C1 := FPal.Accent; C2 := FPal.Violet; end
+
+      else if I mod 3 = 1 then begin C1 := FPal.Violet; C2 := FPal.Accent2; end
+      else begin C1 := FPal.Accent2; C2 := FPal.Accent; end;
+      ZFillRRGradH(D, X0 + 10, Fx + 11, 30, 30, 9, C1, C2);
+      if I = 3 then
+          ZDrawIcon(D, icCopy, X0 + 25, Fx + 26, 16, FPal.AccentInk, 1.9)
+      else
+          ZDrawIcon(D, ToolIcons[I], X0 + 25, Fx + 26, 16, FPal.AccentInk, 1.9);
+      ZTextL(D, FText, ToolNames[I], 12, X0 + 50, Fx + 8, FPal.Accent, True);
+      ZTextL(D, FText, ToolDescs[I], 11, X0 + 50, Fx + 28, FPal.TextMuted);
     end;
 
-  // config card
+  // --- config card
   Y := 568; H := 176;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  ZTextL(D, FText, '接入配置', 14, X + 18, Y + 12, FPal.Text);
-  ZTextC(D, FText, '复制后粘贴到支持 MCP 的客户端配置文件中', 12, X + 110, Y + 8, 380, 24, FPal.TextMuted);
-  Btn(D, CMD_MCP_COPY_STDIO, X + W - 18 - 128, Y + 10, 128, 30, '复制 stdio 配置', 1);
-  Btn(D, CMD_MCP_COPY_HTTP, X + W - 18 - 128 - 8 - 128, Y + 10, 128, 30, '复制 HTTP 配置', 3);
-  ZFillRR(D, X + 18, Y + 48, W - 36, 118, 8, FPal.SurfaceAlt);
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.Border, 1);
+  ZTextL(D, FText, '接入配置', 15, X + 18, Y + 12, FPal.Text, True);
+  Fx := ZTextW(FText, '接入配置', 15, True);
+  ZTextL(D, FText, '复制后粘贴到支持 MCP 的客户端配置文件中', 11.5,
+    X + 18 + Fx + 14, Y + 16, FPal.TextMuted);
+  Btn(D, CMD_MCP_COPY_STDIO, X + W - 18 - 132, Y + 10, 132, 32, '复制 stdio 配置', 1);
+  Btn(D, CMD_MCP_COPY_HTTP, X + W - 18 - 132 - 8 - 132, Y + 10, 132, 32, '复制 HTTP 配置', 3);
+
+  ZFillRR(D, X + 18, Y + 52, W - 36, 110, 10, FPal.Surface2);
+  ZStrokeRR(D, X + 18.5, Y + 52.5, W - 37, 109, 10, FPal.Border, 1);
+  ZFillRR(D, X + 18, Y + 64, 3, 86, 1.5, FPal.Accent);
   Code[0] := '{';
   Code[1] := '  "mcpServers": {';
   Code[2] := '    "zsnap": {';
@@ -1619,74 +1745,132 @@ begin
   Code[6] := '}';
   for I := 0 to 6 do
     if I mod 2 = 0 then
-        ZTextL(D, FText, Code[I], 12.5, X + 30, Y + 54 + I * 15, FPal.TextMuted)
+        ZTextL(D, FText, Code[I], 11.5, X + 34, Y + 57 + I * 13.5, FPal.TextMuted)
   else
-        ZTextL(D, FText, Code[I], 12.5, X + 30, Y + 54 + I * 15, FPal.Text);
+        ZTextL(D, FText, Code[I], 11.5, X + 34, Y + 57 + I * 13.5, FPal.Text);
 end;
 
 procedure TZSnapMainForm.PaintAbout(D: TDrawEngine);
 const
   Chips: array[0..5] of string = ('Z.DrawEngine', 'Z.MemoryRaster', 'Z.Agg', 'Z.JLS', 'Z.Core', 'Z-UI 视觉系统');
   Feats: array[0..4] of string = (
-    '全自绘界面：单进程原生 Windows 程序，无 Electron / WebView，启动即用',
-    '框选体验：冻结屏幕、放大镜像素取色、八方向手柄微调、多屏虚拟桌面',
-    '标注工具：矩形 / 椭圆 / 箭头 / 画笔 / 荧光笔 / 马赛克 / 文字，撤销重做',
-    '输出闭环：剪贴板、PNG / JPEG / WebP 另存、固定贴图、本地历史库',
-    '内置 MCP 服务：AI 客户端可直接抓屏、框选交互与读取历史');
+    '全自绘原生 Windows 程序，单进程，无 Electron / WebView',
+    '冻结屏幕框选、放大镜取色、八方向手柄与多屏虚拟桌面',
+    '矩形 / 椭圆 / 箭头 / 画笔 / 荧光笔 / 马赛克 / 文字标注',
+    '剪贴板、PNG / JPEG / WebP、固定贴图、本地历史与 MCP',
+    '动图与 H.264 / H.265 视频录制、系统声音与时间线编辑');
 var
-  X, W, Y, H, I: Integer;
-  Cx, Cy, Tw: Double;
+  X, W, Y, H, I, Row, Col: Integer;
+  Cx, Cy, Tw, Fx, ColW: Double;
+  RepoUrl: string;
+  RepoName: string;
+  RepoCmd: Integer;
 begin
-  DrawHeading(D, '关于', '开源、通用、以产品体验为先的 Windows 截图工具');
+  DrawHeading(D, '关于', '开源、通用、以产品体验为先的 Windows 截图与录屏工具');
   X := C_CONTENT_X; W := C_CONTENT_W;
 
-  Y := 156; H := 372;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  // brand
-  ZFillRR(D, X + 28, Y + 28, 64, 64, 16, FPal.Accent);
-  ZDrawIcon(D, icCamera, X + 60, Y + 60, 36, FPal.AccentInk, 1.9);
-  ZTextL(D, FText, 'Z-Snap 截图', 26, X + 110, Y + 30, FPal.Text);
-  Tw := ZTextW(FText, 'v' + C_ZSnap_VERSION, 12) + 20;
-  ZFillRR(D, X + 262, Y + 34, Tw, 24, 12, FPal.AccentSoft);
-  ZTextC(D, FText, 'v' + C_ZSnap_VERSION, 12, X + 262, Y + 34, Tw, 24, FPal.Accent);
-  ZFillRR(D, X + 270 + Tw, Y + 34, 62, 24, 12, FPal.SuccessSoft);
-  ZTextC(D, FText, 'Windows', 11.5, X + 270 + Tw, Y + 34, 62, 24, FPal.Success);
-  ZTextL(D, FText, 'Windows 原生高性能截图工具：热键触发、像素级框选、即时标注、固定贴图，', 12.5,
-    X + 110, Y + 64, FPal.TextMuted);
+  // --- brand Hero card
+  Y := 156; H := 204;
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZFillRRGradV(D, X + 1, Y + 1, W - 2, H - 2, C_CARD_R - 1, FPal.HeroBg, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.HeroBorder, 1);
+  ZCircleStroke(D, X + W - 104, Y + 94, 86, ZColA(FPal.Accent, 0.07), 1.5);
+  ZCircleStroke(D, X + W - 104, Y + 94, 56, ZColA(FPal.Accent2, 0.09), 1.5);
+  ZFillRR(D, X + 24, Y + 28, 80, 80, 22, ZColA(FPal.Glow, 0.22));
+  ZFillRRGradH(D, X + 28, Y + 32, 72, 72, 20, FPal.Accent, FPal.Violet);
+  ZDrawIcon(D, icCamera, X + 64, Y + 68, 36, FPal.AccentInk, 2.0);
+  ZTextL(D, FText, 'Z-Snap 截图', 27, X + 120, Y + 28, FPal.Text, True);
+  Cx := X + 120 + ZTextW(FText, 'Z-Snap 截图', 27, True) + 16;
+  Tw := ZTextW(FText, 'v' + C_ZSnap_VERSION, 11.5, True) + 22;
+  ZFillRR(D, Cx, Y + 34, Tw, 26, 13, FPal.AccentSoft);
+  ZTextC(D, FText, 'v' + C_ZSnap_VERSION, 11.5, Cx, Y + 34, Tw, 26, FPal.Accent, True);
+  Cx := Cx + Tw + 8;
+  ZFillRR(D, Cx, Y + 34, 74, 26, 13, FPal.SuccessSoft);
+  ZTextC(D, FText, 'Windows', 11.5, Cx, Y + 34, 74, 26, FPal.Success, True);
+  Cx := Cx + 74 + 8;
+  ZFillRR(D, Cx, Y + 34, 122, 26, 13, FPal.Surface);
+  ZStrokeRR(D, Cx + 0.5, Y + 34.5, 121, 25, 13, FPal.Border, 1);
+  ZTextC(D, FText, 'GPL-3.0-or-later', 11, Cx, Y + 34, 122, 26, FPal.TextMuted, True);
+
+  ZTextL(D, FText, 'Windows 原生高性能截图与录屏工具：热键触发、像素级框选、即时标注、固定贴图、动图 / 视频录制，', 12.5,
+    X + 120, Y + 70, FPal.TextMuted);
   ZTextL(D, FText, '并内置 MCP 服务供 AI 客户端调用。整个项目构建在 Z 系自研渲染与光栅栈之上。', 12.5,
-    X + 110, Y + 84, FPal.TextMuted);
-  // tech chips
-  Cx := X + 28;
+    X + 120, Y + 92, FPal.TextMuted);
+
+  Cx := X + 24;
   for I := 0 to 5 do
     begin
-      Tw := ZTextW(FText, Chips[I], 12) + 22;
-      ZFillRR(D, Cx, Y + 116, Tw, 28, 14, FPal.SurfaceAlt);
-      ZStrokeRR(D, Cx + 0.5, Y + 116.5, Tw - 1, 27, 14, FPal.Border, 1);
-      ZTextC(D, FText, Chips[I], 12, Cx, Y + 116, Tw, 28, FPal.Text);
+      Tw := ZTextW(FText, Chips[I], 11.5) + 24;
+      ZFillRR(D, Cx, Y + 134, Tw, 28, 14, FPal.Surface);
+      ZStrokeRR(D, Cx + 0.5, Y + 134.5, Tw - 1, 27, 14, FPal.Border, 1);
+      ZTextC(D, FText, Chips[I], 11.5, Cx, Y + 134, Tw, 28, FPal.Text, True);
       Cx := Cx + Tw + 8;
     end;
-  ZBox(D, X + 18, Y + 164, W - 36, 1, FPal.Border);
+  ZTextL(D, FText, '单进程原生  ·  亮 / 暗双主题  ·  MCP 可接入', 11, X + 24, Y + 174, FPal.TextFaint);
+
+  // --- capabilities card (2 columns, 5 items)
+  Y := 372; H := 188;
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.Border, 1);
+  ZTextL(D, FText, '核心能力', 15, X + 20, Y + 14, FPal.Text, True);
+  ZTextR(D, FText, '截图  ·  标注  ·  录屏  ·  MCP', 11.5, X + 20, Y + 17, W - 40, 18, FPal.TextMuted);
+  ZBox(D, X + 18, Y + 46, W - 36, 1, FPal.Border);
+  ColW := (W - 40 - 20) / 2;
   for I := 0 to 4 do
     begin
-      Cy := Y + 178 + I * 34;
-      ZFillRR(D, X + 30, Cy + 2, 22, 22, 11, FPal.AccentSoft);
-      ZDrawIcon(D, icCheck, X + 41, Cy + 13, 13, FPal.Accent, 2.0);
-      ZTextL(D, FText, Feats[I], 13, X + 64, Cy + 4, FPal.Text);
+      if I < 3 then Col := 0 else Col := 1;
+      Row := I - Col * 3;
+      Fx := X + 20 + Col * (ColW + 20);
+      Cy := Y + 58 + Row * 40;
+      ZFillRR(D, Fx, Cy, 24, 24, 8, FPal.AccentSoft);
+      ZDrawIcon(D, icCheck, Fx + 12, Cy + 12, 13, FPal.Accent, 2.0);
+      ZTextL(D, FText, Feats[I], 12.5, Fx + 34, Cy + 3, FPal.Text);
     end;
 
-  // links card
-  Y := 544; H := 132;
-  ZFillRR(D, X, Y, W, H, 12, FPal.Surface);
-  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, 12, FPal.Border, 1);
-  ZTextC(D, FText, '开源仓库', 13, X + 20, Y + 12, 100, 28, FPal.TextMuted);
-  ZTextC(D, FText, 'GitHub', 13, X + 130, Y + 12, 64, 28, FPal.Text);
-  ZTextC(D, FText, 'https://github.com/PassByYou888/Z-Snap', 13, X + 198, Y + 12, 520, 28, FPal.Accent);
-  ZTextC(D, FText, 'Gitee', 13, X + 130, Y + 44, 64, 28, FPal.Text);
-  ZTextC(D, FText, 'https://gitee.com/passbyyou888/Z-Snap', 13, X + 198, Y + 44, 520, 28, FPal.Accent);
-  ZBox(D, X + 18, Y + 82, W - 36, 1, FPal.Border);
-  ZTextC(D, FText, '开源许可  GPL-3.0-or-later   ·   Copyright (C) 2026 老张 (PassByYou888)', 12.5,
-    X + 20, Y + 90, W - 40, 32, FPal.TextMuted);
+  // --- repositories card with clickable link cards
+  Y := 572; H := 148;
+  ZFillRR(D, X, Y, W, H, C_CARD_R, FPal.Surface);
+  ZStrokeRR(D, X + 0.5, Y + 0.5, W - 1, H - 1, C_CARD_R, FPal.Border, 1);
+  ZTextL(D, FText, '开源仓库', 15, X + 20, Y + 14, FPal.Text, True);
+  ZTextR(D, FText, '源码公开  ·  欢迎 Star / Issue / PR', 11.5, X + 20, Y + 17, W - 40, 18, FPal.TextMuted);
+
+  ColW := (W - 40 - 10) / 2;
+  for I := 0 to 1 do
+    begin
+      if I = 0 then
+        begin
+          RepoName := 'GitHub';
+          RepoUrl := 'https://github.com/PassByYou888/Z-Snap';
+          RepoCmd := CMD_ABOUT_GITHUB;
+        end
+      else
+        begin
+          RepoName := 'Gitee';
+          RepoUrl := 'https://gitee.com/passbyyou888/Z-Snap';
+          RepoCmd := CMD_ABOUT_GITEE;
+        end;
+      Fx := X + 20 + I * (ColW + 10);
+      Cy := Y + 50;
+      if Hover(RepoCmd) then
+        begin
+          ZFillRR(D, Fx, Cy, ColW, 46, 10, FPal.Hover);
+          ZStrokeRR(D, Fx + 0.5, Cy + 0.5, ColW - 1, 45, 10, FPal.BorderStrong, 1);
+        end
+      else
+        begin
+          ZFillRR(D, Fx, Cy, ColW, 46, 10, FPal.Surface2);
+          ZStrokeRR(D, Fx + 0.5, Cy + 0.5, ColW - 1, 45, 10, FPal.Border, 1);
+        end;
+      ZFillRRGradH(D, Fx + 10, Cy + 9, 28, 28, 9, FPal.Accent, FPal.Violet);
+      ZDrawIcon(D, icLink, Fx + 24, Cy + 23, 15, FPal.AccentInk, 1.9);
+      ZTextL(D, FText, RepoName, 12.5, Fx + 48, Cy + 7, FPal.Text, True);
+      ZTextL(D, FText, RepoUrl, 11.5, Fx + 48, Cy + 25, FPal.TextMuted);
+      ZDrawIcon(D, icChevronRight, Fx + ColW - 20, Cy + 23, 15, FPal.TextMuted, 1.9);
+      AddHot(RepoCmd, Fx, Cy, ColW, 46);
+    end;
+  ZBox(D, X + 20, Y + 108, W - 40, 1, FPal.Border);
+  ZTextL(D, FText, '开源许可  GPL-3.0-or-later   ·   Copyright (C) 2026 老张 (PassByYou888)', 11.5,
+    X + 20, Y + 120, FPal.TextMuted);
 end;
 
 procedure TZSnapMainForm.PaintToast(D: TDrawEngine);
@@ -1990,15 +2174,15 @@ begin
 
   Dir := FSettings.SaveDir;
   SnapEnsureDir(Dir);
-  Ext := SnapVideoContainerExt(Opt.Container);
-  FileName := 'ZSnap_Video_' + FormatDateTime('yyyymmdd_hhnnss', Now) + '.' + Ext;
+  Ext := SnapVideoContainerExt(Opt.Container);  // includes leading dot (.mp4/.mkv)
+  FileName := 'ZSnap_Video_' + FormatDateTime('yyyymmdd_hhnnss', Now) + Ext;
   OutPath := IncludeTrailingPathDelimiter(Dir) + FileName;
   N := 1;
   while FileExists(OutPath) do
     begin
       Inc(N);
       FileName := 'ZSnap_Video_' + FormatDateTime('yyyymmdd_hhnnss', Now) +
-        '_' + IntToStr(N) + '.' + Ext;
+        '_' + IntToStr(N) + Ext;
       OutPath := IncludeTrailingPathDelimiter(Dir) + FileName;
     end;
 
@@ -2716,7 +2900,7 @@ begin
       if Cmd = CMD_VID_CONTAINER_BASE then FSettings.VideoContainer := vctMP4
       else FSettings.VideoContainer := vctMKV;
       SnapSettingsSave(FSettings);
-      ShowToast('视频封装：' + UpperCase(SnapVideoContainerExt(FSettings.VideoContainer)));
+      ShowToast('视频封装：' + Copy(UpperCase(SnapVideoContainerExt(FSettings.VideoContainer)), 2, 8));
       Repaint;
       Exit;
     end;
@@ -2824,6 +3008,20 @@ begin
       end;
     CMD_MCP_COPY_HTTP: CopyMcpHttpConfig;
     CMD_MCP_COPY_STDIO: CopyMcpStdioConfig;
+    CMD_ABOUT_GITHUB:
+      begin
+        ShellExecuteW(0, 'open', PWideChar(WideString('https://github.com/PassByYou888/Z-Snap')),
+          nil, nil, SW_SHOWNORMAL);
+        ShowToast('已在浏览器打开 GitHub 仓库');
+        Repaint;
+      end;
+    CMD_ABOUT_GITEE:
+      begin
+        ShellExecuteW(0, 'open', PWideChar(WideString('https://gitee.com/passbyyou888/Z-Snap')),
+          nil, nil, SW_SHOWNORMAL);
+        ShowToast('已在浏览器打开 Gitee 仓库');
+        Repaint;
+      end;
   end;
 end;
 
@@ -2897,7 +3095,7 @@ begin
     end;
   if FPage = 1 then
     begin
-      FSettingsScroll := EnsureRange(FSettingsScroll - Step * 80, 0, 560);
+      FSettingsScroll := EnsureRange(FSettingsScroll - Step * 80, 0, C_SETTINGS_SCROLL_MAX);
       FHoverCmd := 0;
       Handled := True;
       Repaint;
