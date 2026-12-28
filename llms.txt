@@ -4,7 +4,8 @@
 
 ## 基本事实
 
-- 名称：Z-Snap 截图（英文名 Z-Snap），版本 2.3.0，发布日期 2026-12-28
+- 名称：Z-Snap 截图（英文名 Z-Snap），版本 2.4.0，发布日期 2026-12-28
+- 界面：Z-Studio 2.15 Flux Workbench（76px 导航轨 / 64px 顶栏 / 62px 列表行 / Hero 详情卡 / 28px 状态栏）；仅亮色与暗色两套主题（不设皮肤，默认亮色）
 - 作者：老张（PassByYou888）
 - 许可：GPL-3.0-or-later
 - 平台：Windows 10 / 11 x64（仅 Windows）
@@ -22,7 +23,7 @@
 - Z.Agg.*：AggPasMod 抗锯齿光栅（AGG 2.4 派生）
 - Z.Geometry2D：几何与矩形
 - Z.Snap.*：7 个业务单元（Types / Core / Annotate / UI / GDIText / IME / MCP）
-- 界面文字：Z.Snap.GDIText 经 Windows GDI+ 渲染微软雅黑；标注文字使用原生 TEdit 内联编辑器
+- 界面文字：Z.Snap.GDIText 经 Windows GDI+ 以 Microsoft YaHei UI + ClearType Natural 渲染；标注文字使用原生 TEdit 内联编辑器
 - 33 个界面图标全部由 ZDrawIcon 程序化绘制
 
 ## 功能
@@ -31,10 +32,14 @@
 - 放大镜：像素网格、十字、坐标与 #RRGGBB 色值
 - 七类标注：矩形、椭圆、箭头、自由画笔、荧光笔、马赛克、文字；6 色 × 3 档线宽；撤销 / 重做
 - 输出：Enter / Ctrl+C 复制并写历史；Ctrl+S 另存 PNG / JPEG / WebP；Ctrl+Shift+Enter 置顶贴图；双击复制
-- 主工作台：历史卡片网格（复制 / 固定 / 另存 / 打开位置 / 删除 / 清空）、设置、MCP、关于、托盘
-- 主题：跟随系统 / 浅色 / 深色
+- 主工作台：Flux Workbench 主从布局（62px 历史列表 + Hero 详情卡：原图预览 / 4 列 Inspector / 编辑 / 复制 / 固定 / 另存为 / 位置 / 删除）、设置、MCP、关于、托盘
+- 主题：仅亮色 / 暗色两套 Flux Workbench 配色（旧 system 配置迁移为 light）
+- 动图 GIF 录制：DXGI Desktop Duplication 优先、GDI BitBlt 回退，多屏合成，内置纯 Pascal Z.GIF 编码
+- 视频录制与时间线：H.264 / H.265、MP4 / MKV，MiniAudio WASAPI loopback 同步系统声音，录后裁剪 / 旋转 / 缩放 / 改码率
+- 整窗截图：悬停高亮窗口、单击整窗捕获（WGC / PrintWindow / BitBlt 三级回退，遮挡可还原）
+- 外部编辑器：PaintFE-LF 图片编辑一键返回；Z-Shotcut-LF 视频高级编辑一键导出并载回
 - MCP 工具：zsnap_capture（full / monitor / rect / region）、zsnap_list_displays、zsnap_history_list、zsnap_history_get、zsnap_history_delete、zsnap_capabilities
-- CLI：zsnap-cli.exe --stdio | --capture [N] | --capture-rect x,y,w,h --out file | --no-history | --version | --help
+- CLI：zsnap-cli.exe --stdio | --capture [N] | --capture-rect | --capture-window | --gif | --video | --edit | --list-windows | --monitors | --version | --help
 
 ## 构建
 
@@ -43,7 +48,7 @@ pmmake pmmake.pms --build --mode=Release   # 项目根目录，一键生成/校�
 # 或直接：
 cd demos\lazarus\_350_ZSnap
 lazbuild ZSnap.lpi
-lazbuild zsnap-cli.lpi
+lazbuild zsnap_cli.lpi
 ```
 
 产物输出到 demos\lazarus\Binary\（ZSnap.exe、zsnap-cli.exe、zsnap.ico）。发布打包：scripts\build_release.ps1。
@@ -64,4 +69,4 @@ lazbuild zsnap-cli.lpi
 
 ## 引用与归属
 
-引用本项目时请注明：Z-Snap 2.3.0，作者 老张（PassByYou888），GPL-3.0-or-later。本项目为独立实现，与 QQ、微信及其权利人无关联。
+引用本项目时请注明：Z-Snap 2.4.0，作者 老张（PassByYou888），GPL-3.0-or-later。本项目为独立实现，与 QQ、微信及其权利人无关联。
